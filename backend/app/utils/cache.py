@@ -2,8 +2,7 @@
 Simple disk cache for analysis results.
 
 The same outline always gives the same answer, so each result is stored as a
-JSON file named after a hash of (section, outline). Generated images live in a
-folder with the same hash.
+JSON file named after a hash of (section, outline).
 """
 
 import hashlib
@@ -38,12 +37,3 @@ def write_result(section: str, key: str, result: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(result))
 
-
-def image_dir(key: str) -> Path:
-    path = CACHE_DIR / "images" / key
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def image_path(key: str, name: str) -> Path:
-    return CACHE_DIR / "images" / key / name

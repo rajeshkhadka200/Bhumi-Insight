@@ -40,12 +40,7 @@ ALLOWED_ORIGINS = [
 CACHE_DIR = (BACKEND_DIR / os.getenv("BHUMI_CACHE_DIR", ".cache")).resolve()
 
 # Bump when an analysis changes, so old cached results are ignored.
-CACHE_VERSION = "4"
-
-# Collected and curated data (news, projects, valuations…). See app/storage/.
-# "files" = one JSON file per document. A database backend can be added later.
-STORAGE_BACKEND = os.getenv("BHUMI_STORAGE", "files")
-STORAGE_DIR = (BACKEND_DIR / os.getenv("BHUMI_STORAGE_DIR", ".storage")).resolve()
+CACHE_VERSION = "6"
 
 # --- Area limits -------------------------------------------------------------
 
@@ -71,16 +66,3 @@ OVERPASS_ENDPOINTS = [
 ]
 
 WAYBACK_CONFIG_URL = "https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json"
-
-# Added 2026-12-25 for the land-intelligence tabs.
-BIPAD_API = "https://bipadportal.gov.np/api/v1"  # Nepal government disaster records
-
-# LEGACY (2026-12-25): used by the removed Farming and News tabs (legacy/v2_removed_tabs/).
-# NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse"
-# SOILGRIDS_COG = "https://files.isric.org/soilgrids/latest/data/{prop}/{prop}_{depth}_mean.vrt"
-# OPEN_METEO_ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
-# GDELT_DOC_API = "https://api.gdeltproject.org/api/v2/doc/doc"
-# NEWS_SITES = [
-#     ("Onlinekhabar English", "https://english.onlinekhabar.com", "en"),
-#     ("Nepalnews", "https://nepalnews.com", "ne"),
-# ]

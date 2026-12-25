@@ -99,17 +99,3 @@ def read_window(href: str, bbox_lnglat, bands: int | list[int] = 1) -> Window:
     except Exception as exc:
         raise DataSourceError(f"Could not read raster data: {exc}") from exc
 
-
-def sample_point(window: Window, lng: float, lat: float):
-    """Value of the pixel under a longitude/latitude point, or None if outside."""
-    from rasterio.warp import transform as warp_transform
-
-    xs, ys = warp_transform("EPSG:4326", window.crs, [lng], [lat])
-    row, col = rasterio.transform.rowcol(window.transform, xs[0], ys[0])
-    data = window.array if window.array.ndim == 2 else window.array[0]
-    if 0 <= row < data.shape[0] and 0 <= col < data.shape[1]:
-        value = data[row, col]
-        if window.nodata is not None and value == window.nodata:
-            return None
-        return float(value)
-    return None

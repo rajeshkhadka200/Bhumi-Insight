@@ -1,8 +1,8 @@
 """
 OpenStreetMap features around a plot, via the Overpass API.
 
-One request fetches what the "nearby" check needs: rivers and streams,
-buildings and roads.
+Hospitals, schools, colleges and universities around a plot, for the
+"nearby" check.
 """
 
 import time
@@ -18,17 +18,14 @@ from app.config import HTTP_TIMEOUT_SECONDS, OVERPASS_ENDPOINTS, USER_AGENT
 from app.data_sources.planetary_computer import DataSourceError
 from app.utils.geometry import bbox_with_margin
 
-# How far around the plot to look.
-RIVER_SEARCH_M = 800  # rivers, streams, canals
-LOCAL_SEARCH_M = 200  # buildings and roads
-
 # Tags whose closed ways are areas rather than lines.
-AREA_KEYS = ("building",)
+AREA_KEYS = ("amenity", "healthcare", "building")
+KINDS = {"hospital": "hospital", "school": "school", "college": "college", "university": "university"}
 
 
 @dataclass
 class Feature:
-    kind: str  # waterway | building | road
+    kind: str  # hospital | school | college | university
     tags: dict
     geometry: BaseGeometry
     name: str | None = field(default=None)
@@ -39,31 +36,7 @@ def _bbox(geom, metres):
     return f"{south:.6f},{west:.6f},{north:.6f},{east:.6f}"
 
 
-def _query(plot: BaseGeometry) -> str:
-    rivers = _bbox(plot, RIVER_SEARCH_M)
-    local = _bbox(plot, LOCAL_SEARCH_M)
-    return f"""
-[out:json][timeout:40];
-(
-  way["waterway"~"^(river|stream|canal|drain|ditch)$"]({rivers});
-  way["building"]({local});
-  way["highway"]({local});
-);
-out tags geom;
-"""
-
-
-def _classify(tags: dict) -> str | None:
-    if tags.get("waterway") in ("river", "stream", "canal", "drain", "ditch"):
-        return "waterway"
-    if "building" in tags:
-        return "building"
-    if "highway" in tags:
-        return "road"
-    return None
-
-
-def _geometry(element: dict, area_keys: tuple = AREA_KEYS) -> BaseGeometry | None:
+def _geometry(element: dict) -> BaseGeometry | None:
     kind = element["type"]
     if kind == "node":
         return Point(element["lon"], element["lat"])
@@ -72,9 +45,7 @@ def _geometry(element: dict, area_keys: tuple = AREA_KEYS) -> BaseGeometry | Non
         if len(coords) < 2:
             return None
         closed = len(coords) >= 4 and coords[0] == coords[-1]
-        # LEGACY (2026-12-25): used the module-level AREA_KEYS directly:
-        # is_area = closed and any(k in element.get("tags", {}) for k in AREA_KEYS) and "waterway" not in element.get("tags", {})
-        is_area = closed and any(k in element.get("tags", {}) for k in area_keys) and "waterway" not in element.get("tags", {})
+        is_area = closed and any(k in element.get("tags", {}) for k in AREA_KEYS)
         if is_area:
             poly = Polygon(coords)
             return poly if poly.is_valid else poly.buffer(0)
@@ -113,72 +84,29 @@ def _fetch(query: str) -> tuple:
     raise DataSourceError(f"OpenStreetMap data is unavailable ({last_error}).")
 
 
-def features_near(plot: BaseGeometry) -> list[Feature]:
-    """All mapped features around the plot that the analysis uses."""
-    features = []
-    for element in _fetch(_query(plot)):
-        tags = element.get("tags", {})
-        kind = _classify(tags)
-        geom = _geometry(element)
-        if kind and geom is not None and not geom.is_empty:
-            features.append(Feature(kind=kind, tags=tags, geometry=geom, name=tags.get("name:en") or tags.get("name")))
-    return features
-
-
-# ---------------------------------------------------------------------------
-# Planning features (added 2026-12-25): construction and proposed projects.
-# Used by the development check. (The restricted-zone part served the Legal
-# tab, which was removed; its query lines are commented out below.)
-# A separate query, so the "nearby" query above is unchanged.
-# ---------------------------------------------------------------------------
-
-PLANNING_SEARCH_M = 2000  # roads, railways and sites under construction or proposed
-ZONE_SEARCH_M = 1000  # buildings under construction (was also: restricted zones for the Legal tab)
-PLANNING_AREA_KEYS = ("landuse", "boundary", "leisure", "aeroway", "heritage", "historic", "building", "military")
-
-
-def _planning_query(plot: BaseGeometry) -> str:
-    wide = _bbox(plot, PLANNING_SEARCH_M)
-    zone = _bbox(plot, ZONE_SEARCH_M)
-    # LEGACY (2026-12-25): restricted zones for the removed Legal tab were also queried:
-    #   nwr["boundary"="protected_area"]({zone});  nwr["leisure"="nature_reserve"]({zone});
-    #   nwr["landuse"="military"]({zone});  nwr["military"]({zone});  nwr["aeroway"="aerodrome"]({zone});
-    #   nwr["heritage"]({zone});  nwr["historic"~"^(archaeological_site|monument)$"]({zone});
+def _amenity_query(plot: BaseGeometry, metres: float) -> str:
+    box = _bbox(plot, metres)
     return f"""
 [out:json][timeout:40];
 (
-  way["highway"~"^(construction|proposed)$"]({wide});
-  way["railway"~"^(construction|proposed)$"]({wide});
-  way["landuse"="construction"]({wide});
-  way["building"="construction"]({zone});
+  nwr["amenity"~"^(hospital|school|college|university)$"]({box});
+  nwr["healthcare"="hospital"]({box});
 );
 out tags geom;
 """
 
 
-def _planning_kind(tags: dict) -> str | None:
-    if tags.get("highway") in ("construction", "proposed") or tags.get("railway") in ("construction", "proposed"):
-        return "project"
-    if tags.get("landuse") == "construction" or tags.get("building") == "construction":
-        return "construction_site"
-    if tags.get("landuse") == "military" or "military" in tags:
-        return "military"
-    if tags.get("aeroway") == "aerodrome":
-        return "airport"
-    if tags.get("boundary") == "protected_area" or tags.get("leisure") == "nature_reserve":
-        return "protected"
-    if "heritage" in tags or "historic" in tags:
-        return "heritage"
-    return None
+def amenities_near(plot: BaseGeometry, metres: float) -> list[Feature]:
+    """Hospitals, schools, colleges and universities mapped around the plot.
 
-
-def planning_features_near(plot: BaseGeometry) -> list[Feature]:
-    """Construction, proposed projects and restricted zones around the plot."""
+    `kind` is hospital | school | college | university. A distance filter is
+    left to the caller (the query box is a little larger than the circle).
+    """
     features = []
-    for element in _fetch(_planning_query(plot)):
+    for element in _fetch(_amenity_query(plot, metres)):
         tags = element.get("tags", {})
-        kind = _planning_kind(tags)
-        geom = _geometry(element, PLANNING_AREA_KEYS)
+        kind = KINDS.get(tags.get("amenity")) or ("hospital" if tags.get("healthcare") == "hospital" else None)
+        geom = _geometry(element)
         if kind and geom is not None and not geom.is_empty:
             features.append(Feature(kind=kind, tags=tags, geometry=geom, name=tags.get("name:en") or tags.get("name")))
     return features

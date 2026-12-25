@@ -12,20 +12,13 @@ from fastapi import APIRouter, HTTPException
 
 from app.analysis import SECTIONS
 from app.data_sources.planetary_computer import DataSourceError
+from app.reference import ReferenceDataMissing
 from app.schemas.plot import PlotRequest
 from app.schemas.results import SectionResult
 from app.utils import cache
 
 router = APIRouter()
 log = logging.getLogger("bhumi.analysis")
-
-
-def _images_present(result: dict, key: str) -> bool:
-    """Cached image results are only usable if their image files still exist."""
-    for snapshot in result.get("data", {}).get("snapshots", []):
-        if snapshot.get("available") and not cache.image_path(key, snapshot["image"].rsplit("/", 1)[-1]).exists():
-            return False
-    return True
 
 
 @router.get("/analysis")
@@ -43,11 +36,14 @@ def run_section(section: str, plot: PlotRequest, refresh: bool = False):
     key = cache.plot_key(section, plot.points)
     if not refresh:
         cached = cache.read_result(section, key)
-        if cached and (not spec.makes_images or _images_present(cached, key)):
+        if cached:
             return cached
 
     try:
         result = spec.run(plot, key)
+    except ReferenceDataMissing as exc:  # a dataset in backend/data hasn't been downloaded
+        log.error("%s: %s", section, exc)
+        raise HTTPException(status_code=503, detail=f"{spec.label} data hasn’t been set up on this server yet.") from exc
     except DataSourceError as exc:
         log.warning("%s failed: %s", section, exc)
         raise HTTPException(status_code=502, detail=f"{spec.label} data is unavailable right now. Please try again.") from exc

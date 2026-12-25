@@ -16,12 +16,7 @@ def test_health(client):
 
 def test_lists_sections(client):
     ids = [s["id"] for s in client.get("/api/analysis").json()["sections"]]
-    # LEGACY (2026-12-25): before the land-intelligence tabs
-    # assert ids == ["nearby", "elevation", "high_res", "timeline"]
-    assert ids[:4] == ["nearby", "elevation", "high_res", "timeline"]
-    # LEGACY (2026-12-25): before the Farming, Legal and News tabs were removed
-    # assert set(ids[4:]) == {"water", "terrain", "land_cover", "hazards", "development", "agriculture", "market", "legal", "news"}
-    assert set(ids[4:]) == {"water", "terrain", "land_cover", "hazards", "development", "market"}
+    assert ids == ["nearby", "elevation", "high_res", "river"]
 
 
 def test_unknown_section_is_404(client):
@@ -91,3 +86,21 @@ def test_unexpected_error_is_500(client, tmp_cache, monkeypatch):
 def test_image_names_are_validated(client):
     assert client.get("/api/images/abc/..%2F..%2Fetc.png").status_code == 404
     assert client.get("/api/images/0123456789abcdef/missing.png").status_code == 404
+
+
+# --- router default labels ----------------------------------------------------------------
+
+def test_router_fills_default_scope_and_basis(client, tmp_cache, monkeypatch):
+    from app.analysis import SECTIONS, SectionSpec
+    from app.schemas.results import Finding, SectionResult
+
+    def run(plot, key):
+        return SectionResult(section="example", data={}, findings=[
+            Finding(level="info", title="no labels"),
+            Finding(level="info", title="own labels", scope="region", basis="estimate"),
+        ])
+
+    monkeypatch.setitem(SECTIONS, "example", SectionSpec("Example", run, scope="parcel", basis="measured"))
+    body = client.post("/api/analysis/example", json={"points": SMALL_PLOT}).json()
+    assert (body["findings"][0]["scope"], body["findings"][0]["basis"]) == ("parcel", "measured")
+    assert (body["findings"][1]["scope"], body["findings"][1]["basis"]) == ("region", "estimate")

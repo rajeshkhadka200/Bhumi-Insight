@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import ALLOWED_ORIGINS, APP_NAME, APP_VERSION
-from app.routers import analysis, health, images
+from app.routers import analysis, health
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(name)s  %(message)s")
 
@@ -41,4 +41,3 @@ async def readable_validation_error(request: Request, exc: RequestValidationErro
 
 app.include_router(health.router, prefix="/api", tags=["health"])
 app.include_router(analysis.router, prefix="/api", tags=["analysis"])
-app.include_router(images.router, prefix="/api", tags=["images"])
