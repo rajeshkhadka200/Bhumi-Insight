@@ -3,7 +3,6 @@ import { SearchX } from "lucide-react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import WelcomeSection from "@/components/dashboard/WelcomeSection";
 import SummaryCards from "@/components/dashboard/SummaryCards";
-import RecentActivity from "@/components/dashboard/RecentActivity";
 import PlotReport from "@/components/dashboard/PlotReport";
 import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
@@ -34,8 +33,12 @@ export default function Dashboard() {
           <WelcomeSection />
         )}
 
-        <SummaryCards plotCount={plots.length} />
-        <RecentActivity plots={plots} selectedId={plot?.id} />
+        {/* The overview only appears when no plot is open, to keep the plot report focused. */}
+        {!plot && (
+          <>
+            <SummaryCards plotCount={plots.length} />
+          </>
+        )}
       </div>
     </DashboardLayout>
   );

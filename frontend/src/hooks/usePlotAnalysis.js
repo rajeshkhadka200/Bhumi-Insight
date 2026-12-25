@@ -4,13 +4,16 @@ import { analyzeSection } from "@/utils/api";
 import { updatePlot } from "@/utils/plotStorage";
 
 /**
- * Runs every analysis section for a plot in parallel and stores each result on
+ * Runs analysis sections for a plot in parallel and stores each result on
  * the plot (plot.analysis[sectionId]), so a revisit needs no new requests.
+ *
+ * `sectionIds` limits which sections run (the open tab's). Leaving it out runs
+ * every section, as before.
  *
  * Returns { errors, retry }: errors[sectionId] is a message, and
  * retry(sectionId, { refresh }) runs a section again (refresh skips the server cache).
  */
-export function usePlotAnalysis(plot) {
+export function usePlotAnalysis(plot, sectionIds) {
   const [errorState, setErrorState] = useState({ plotId: null, errors: {} });
   const inflight = useRef(new Map());
 
@@ -57,7 +60,8 @@ export function usePlotAnalysis(plot) {
   // Start whatever is missing and not already running or failed.
   useEffect(() => {
     if (!plot) return;
-    for (const { id: section } of ANALYSIS_SECTIONS) {
+    const wanted = sectionIds || ANALYSIS_SECTIONS.map((s) => s.id);
+    for (const section of wanted) {
       if (plot.analysis?.[section] || errors[section] || inflight.current.has(section)) continue;
       start(section, plot.points);
     }

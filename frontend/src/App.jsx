@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router-dom";
 import MapPage from "@/pages/MapPage";
 import Dashboard from "@/pages/Dashboard";
+import MyAnalyses from "@/pages/MyAnalyses";
 import ComingSoonPage from "@/pages/ComingSoonPage";
 import NotFound from "@/pages/NotFound";
 import { NAV_ITEMS } from "@/content/navigation";
@@ -12,6 +13,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<MapPage />} />
       <Route path="/dashboard" element={<Dashboard />} />
+      <Route path="/analyses" element={<MyAnalyses />} />
       {upcoming.map(({ href, label, icon, description }) => (
         <Route
           key={href}

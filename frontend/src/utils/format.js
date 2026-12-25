@@ -4,7 +4,6 @@ const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }
 const decimalFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
 export const formatNumber = (n) => numberFormat.format(n);
-export const formatDecimal = (n) => decimalFormat.format(n);
 
 export function formatArea(sqm) {
   if (sqm >= 1_000_000) return `${decimalFormat.format(sqm / 1_000_000)} km²`;
@@ -17,8 +16,6 @@ export function formatLength(m) {
   if (m >= 1000) return `${decimalFormat.format(m / 1000)} km`;
   return `${decimalFormat.format(m)} m`;
 }
-
-export const formatCoordinate = (value, digits = 6) => value.toFixed(digits);
 
 export function formatLatLng([lat, lng], digits = 6) {
   const ns = lat >= 0 ? "N" : "S";
@@ -66,16 +63,9 @@ export function formatDate(iso) {
   }).format(new Date(iso));
 }
 
-/** Rounded distance for analysis results: "85 m", "1.2 km". */
-export function formatDistance(m) {
-  if (m >= 1000) return `${(m / 1000).toFixed(1)} km`;
-  return `${Math.round(m)} m`;
-}
-
 /** "2015-11-09" → "Nov 2015" */
 export function formatMonthYear(isoDate) {
   const [y, m] = isoDate.split("-").map(Number);
   return new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }).format(new Date(y, m - 1, 15));
 }
 
-export const formatPercent = (share) => `${Math.round(share * 100)}%`;

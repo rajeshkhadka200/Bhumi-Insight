@@ -22,16 +22,19 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run preview`,
 ## Pages
 
 - `/` — full-screen map of Kathmandu Valley (satellite / terrain, search). The view can't leave the valley.
+  The search remembers picked places (up to 6, in this browser: `bhumi.searchHistory.v1`): an empty box
+  shows them as "Recent searches", typing shows matching ones first; each can be removed, or all cleared.
   Press **Select land**, mark the corners, then **Process**. Outlines over 1 km² are refused.
-- `/dashboard?plot=<id>` — everything known about the selected land:
-  - key figures: area (m², ropani, bigha), boundary length, elevation, location
-  - **What we found**: every finding from every check, most important first
-  - measurements and side lengths, with a map of the outline
+- `/dashboard?plot=<id>` — the plot report (one page, Overview; the tab bar shows only when there is
+  more than one tab). Unknown `&tab=` links open Overview.
+- **Overview**:
+  - key figures: location, elevation, boundary length, area
+  - map of the outline with measurements (ropani, bigha, m², sq ft, side lengths)
+  - **River**: YES / NO — does the river cross the land, and is it visible or buried? A swipe
+    compares the river map (dotted where covered) with today's satellite view
   - **Then and now**: drag a handle to compare detailed pictures from two dates
-  - rivers and legal setbacks, roads, buildings and nearby places
-  - water history, terrain, land cover by year (chart or table)
-  - satellite pictures since 1989
-  - **Not checked yet**: risks we can't assess yet, so silence isn't read as "safe"
+  - **Nearby**: inside or outside the Ring Road and its distance; hospitals and schools/colleges within 500 m,
+    each with its exact distance
   - data sources
 
 Results are stored with the plot in the browser, so reopening a plot is instant.
@@ -49,19 +52,21 @@ Results are stored with the plot in the browser, so reopening a plot is instant.
 src/
   components/
     layout/        Sidebar, Header, DashboardLayout
-    dashboard/     WelcomeSection, SummaryCards, RecentActivity, PlotReport, PlotPreviewMap
-      analysis/    One card per backend section + shared pieces:
-                   SectionCard (loading / error / retry), FindingsSummary, findingLevels,
-                   SurroundingsCard, WaterHistoryCard, TerrainCard, LandCoverChart,
-                   SatelliteTimeline, HighResCompare, NotYetAvailable, SourcesList
+    dashboard/     WelcomeSection, SummaryCards, RecentActivity (plot list), PlotReport (header, tab bar, Overview),
+                   ExportButton ("Export Insights" PDF), PlotPreviewMap
+      analysis/    SectionCard (loading / error / retry), NearbyCard, HighResCompare, RiverCompare
+                   (river map with dotted covered stretches | satellite today, swipe),
+                   SourcesList
     map/           InteractiveMap, BasemapLayers, LayerSwitcher, MapControls, LocationSearch, DrawToolbar
     ui/            Button, Card, EmptyState, Popover, ComingSoon
   content/         Static config: map settings, navigation, land units, analysis sections
-  hooks/           usePlotAnalysis (runs all sections), usePlotDetails (address), useLocationSearch,
+  hooks/           usePlotAnalysis (runs the open tab's sections), usePlotDetails (address), useLocationSearch,
                    usePlots, useMapFocus, useCompletePlot
-  pages/           MapPage (/), Dashboard (/dashboard), ComingSoonPage, NotFound
+  pages/           MapPage (/), Dashboard (/dashboard), MyAnalyses (/analyses, every saved plot),
+                   ComingSoonPage, NotFound
   styles/          globals.css (Tailwind theme, Leaflet tweaks, compare slider)
-  utils/           api (backend calls), geometry, format, geocoding, plotAnalysis, plotStorage,
+  utils/           api (backend calls), geometry, format, geocoding, plotAnalysis, plotStorage (plots live in this
+                   browser's localStorage, key bhumi.plots.v1), searchHistory (map search history), exportReport (builds the PDF with jsPDF),
                    fallbackTileLayer (fills missing archive tiles)
   App.jsx          Routes
   main.jsx         Entry point
@@ -69,6 +74,7 @@ src/
 
 ## Adding a section
 
-Add it to `content/analysisSections.js` (the id must match the backend), write a card in
-`components/dashboard/analysis/` using `SectionCard`, and place it in `PlotReport.jsx`.
-`usePlotAnalysis` fetches it automatically.
+Add it to `ANALYSIS_SECTIONS` in `content/analysisSections.js` (the id must match the backend)
+and to the `sections` of the tab that shows it in `PLOT_TABS`. Write the card with `SectionCard`
+(in `components/dashboard/analysis/`) and place it in that tab.
+`usePlotAnalysis` fetches it when the tab opens.

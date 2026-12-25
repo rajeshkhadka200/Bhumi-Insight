@@ -6,7 +6,7 @@
 import { polygonArea, perimeter, sideLengths, centroid, bounds } from "./geometry";
 import { reverseGeocode } from "./geocoding";
 
-export function measureGeometry(points) {
+function measureGeometry(points) {
   return {
     areaSqm: polygonArea(points),
     perimeterM: perimeter(points),

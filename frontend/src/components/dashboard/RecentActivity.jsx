@@ -9,10 +9,10 @@ function plotName(plot) {
   return loc?.locality || loc?.road || loc?.municipality || "Unnamed plot";
 }
 
-export default function RecentActivity({ plots, selectedId }) {
+export default function RecentActivity({ plots, selectedId, title = "Recent Activity", description = "Land you have selected, newest first.", limit = 6 }) {
   return (
     <Card>
-      <CardHeader title="Recent Activity" description="Land you have selected, newest first." />
+      <CardHeader title={title} description={description} />
       {plots.length === 0 ? (
         <EmptyState
           icon={MapPinned}
@@ -21,7 +21,7 @@ export default function RecentActivity({ plots, selectedId }) {
         />
       ) : (
         <ul className="mt-3 divide-y divide-line border-t border-line">
-          {plots.slice(0, 6).map((plot) => {
+          {plots.slice(0, limit).map((plot) => {
             const active = plot.id === selectedId;
             return (
               <li key={plot.id}>

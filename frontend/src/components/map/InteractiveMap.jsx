@@ -188,6 +188,7 @@ export default function InteractiveMap({ startDrawing = false, onProcess, plotCo
         <LocationSearch
           variant="floating"
           placeholder="Search Kathmandu Valley"
+          history
           onSelect={setFocus}
           onClear={() => setFocus(null)}
           className="pointer-events-auto w-full max-w-md flex-1 sm:flex-none sm:w-[26rem]"

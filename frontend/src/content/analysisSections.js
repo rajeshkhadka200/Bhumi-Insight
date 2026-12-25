@@ -1,34 +1,28 @@
 // The analysis sections the API provides, in the order the dashboard asks for them.
 // `id` matches POST /api/analysis/{id} in backend/app/analysis/__init__.py.
+// `tab` is the plot-report tab that shows it (see PLOT_TABS below); a tab only
+// runs its own sections, so opening a plot doesn't call every service at once.
+
 export const ANALYSIS_SECTIONS = [
-  { id: "surroundings", label: "Rivers, roads and nearby places" },
-  { id: "water", label: "Water history" },
-  { id: "terrain", label: "Terrain" },
-  { id: "land_cover", label: "Land cover" },
-  { id: "timeline", label: "Satellite pictures" },
-  { id: "high_res", label: "Detailed pictures" },
+  { id: "elevation", label: "Elevation", tab: "overview" },
+  { id: "nearby", label: "Hospitals, schools and the Ring Road", tab: "overview" },
+  { id: "high_res", label: "Then and now", tab: "overview" },
+  { id: "river", label: "River", tab: "overview" },
 ];
 
-// Checks that need data we don't have yet. Shown so users know what is *not* covered.
-export const NOT_YET_AVAILABLE = [
-  {
-    title: "Raj Kulo canals and lost ponds",
-    text: "Old irrigation canals and filled-in ponds are too narrow for satellites. Needs digitised historical maps.",
-  },
-  {
-    title: "Official flood zones",
-    text: "No public flood-hazard map exists at plot level for the valley yet.",
-  },
-  {
-    title: "Earthquake ground shaking and liquefaction",
-    text: "Published studies exist, but their maps aren’t available as data to check against.",
-  },
-  {
-    title: "Ground sinking",
-    text: "Parts of the valley are sinking a few centimetres a year. Needs radar processing we haven’t built yet.",
-  },
-  {
-    title: "Rainfall history",
-    text: "Global rainfall models are unreliable here. Needs station records from the Department of Hydrology and Meteorology.",
-  },
+// Tabs of the plot report. `sections` = the API sections the tab needs.
+export const PLOT_TABS = [
+  { id: "overview", label: "Overview", sections: ["elevation", "river", "nearby", "high_res"] },
 ];
+
+export const tabById = (id) => PLOT_TABS.find((t) => t.id === id) || PLOT_TABS[0];
+
+// Results saved by an older version of a check have a different shape and must be run again.
+//   river: before the visible/buried rule (2026-12-26) there was no `status`.
+//   nearby: before the hospitals/schools/Ring Road rewrite (2026-12-26) there was no `ring_road`.
+const CURRENT_SHAPE = {
+  river: (d) => Boolean(d?.status),
+  nearby: (d) => Boolean(d?.ring_road),
+};
+export const isCurrentResult = (id, result) => Boolean(result) && (CURRENT_SHAPE[id]?.(result.data) ?? true);
+

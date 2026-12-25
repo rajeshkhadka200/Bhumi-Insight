@@ -6,7 +6,3 @@ export function usePlots() {
   return useSyncExternalStore(subscribe, getPlots, getServerPlots);
 }
 
-export function usePlot(id) {
-  const plots = usePlots();
-  return id ? plots.find((p) => p.id === id) || null : null;
-}

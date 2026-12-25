@@ -1,5 +1,5 @@
 // The backend refuses larger outlines; keep the two limits in step.
-export const MAX_PLOT_AREA_SQM = 1_000_000;
+const MAX_PLOT_AREA_SQM = 1_000_000;
 
 // Pure geometry helpers. Points are always [lat, lng] arrays in degrees.
 // Area and distance use a spherical Earth model, which is accurate to well
@@ -78,18 +78,6 @@ export function bounds(points) {
   };
 }
 
-/** Ray-casting point-in-polygon test. */
-export function containsPoint(points, [lat, lng]) {
-  let inside = false;
-  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    const [yi, xi] = points[i];
-    const [yj, xj] = points[j];
-    const crosses = yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
-    if (crosses) inside = !inside;
-  }
-  return inside;
-}
-
 function segmentsIntersect(a, b, c, d) {
   const orient = (p, q, r) => (q[1] - p[1]) * (r[0] - q[0]) - (q[0] - p[0]) * (r[1] - q[1]);
   const o1 = orient(a, b, c);
@@ -100,7 +88,7 @@ function segmentsIntersect(a, b, c, d) {
 }
 
 /** True when any two non-adjacent edges of the closed polygon cross. */
-export function isSelfIntersecting(points) {
+function isSelfIntersecting(points) {
   const n = points.length;
   if (n < 4) return false;
   for (let i = 0; i < n; i++) {
