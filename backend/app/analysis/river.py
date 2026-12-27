@@ -1,23 +1,3 @@
-"""
-River: does the river run through this land, and is it visible or buried?
-
-Worked out from the saved OpenStreetMap lines of the whole river
-(see ingest/river.py). `status` is one of:
-
-  buried   a covered stretch crosses the plot outline (dotted on Mapcarta,
-           no blue line on the OpenStreetMap / Google map)
-           -> "YES" — the river is invisible, buried under the land
-  visible  only an open stretch crosses it (solid blue on both maps)
-           -> "YES" — the river is visible, not buried under the land
-  none     no stretch of the river crosses it -> "NO"
-
-If both kinds cross the plot, "buried" wins: part of the river is under the land.
-
-No tolerance band: the mapped centre line has to cross the outline. The
-distance to the nearest covered stretch is returned too so the map can frame it.
-Saved file; no network calls.
-"""
-
 from shapely.ops import nearest_points
 
 from app.reference import river as river_data

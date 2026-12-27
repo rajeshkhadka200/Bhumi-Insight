@@ -21,12 +21,6 @@ uvicorn app.main:app --reload --port 8000
 - API docs (try requests in the browser): http://localhost:8000/docs
 - The frontend dev server forwards `/api/...` here, so run both together.
 
-Tests (offline, under a second):
-
-```bash
-python -m pytest
-```
-
 ## How a request flows
 
 ```
@@ -67,23 +61,29 @@ backend/
 │   │   ├── health.py          GET  /api/health
 │   │   ├── analysis.py        GET  /api/analysis           (list of sections)
 │   │   │                      POST /api/analysis/{section} (run one section)
+│   │   └── report.py          POST /api/report             (facts + Nepali wording for the one-page PDF)
 │   │
 │   ├── analysis/            One file per dashboard section — this is where the checks live
 │   │   ├── __init__.py        The list of sections (add new ones here)
 │   │   ├── nearby.py          Hospitals and schools/colleges within 500 m; Ring Road distance, inside/outside
 │   │   ├── elevation.py       Height of the land above sea level
-│   │   ├── high_res_imagery.py    Dated detailed pictures for the "Then and now" slider
 │   │   └── river.py           River: does it cross the land, visible or buried?
 │   │
 │   ├── data_sources/        Talking to outside services — nothing else does network calls
 │   │   ├── planetary_computer.py  Satellite pictures and elevation (Microsoft Planetary Computer)
 │   │   ├── overpass.py            OpenStreetMap hospitals, schools and colleges
-│   │   └── esri_wayback.py        Archive of dated detailed imagery (Esri Wayback)
+│   │   └── gemini.py              Google Gemini (report wording only; key in .env)
+│   │
+│   ├── report/              The one-page Nepali report
+│   │   ├── facts.py           Measures everything the report says: location, elevation, the river's path
+│   │   │                      within 500 m, where it enters/leaves the land, length and approximate area
+│   │   └── writer.py          Asks Gemini to word those facts in Nepali; rejects any text whose numbers
+│   │                          aren't in the facts and uses fixed Nepali wording instead
 │   │
 │   ├── reference/           Reads the saved datasets in data/ (no network): river lines, Ring Road
 │   │
 │   ├── schemas/             The shapes of requests and responses
-│   │   ├── plot.py            The land outline + validation (inside the valley, no crossing, ≤ 1 km²)
+│   │   ├── plot.py            The land outline + validation (inside the valley, no crossing, ≤ 10 km²)
 │   │   └── results.py         SectionResult, Finding, Source
 │   │
 │   └── utils/
@@ -92,7 +92,6 @@ backend/
 │
 ├── data/                    Public datasets downloaded once by ingest/ (river lines, Ring Road)
 ├── ingest/                  One script per dataset: download → clean → write data/ (run by hand, never by the app)
-├── tests/                   pytest — no network needed
 ├── requirements.txt         Exact package versions
 └── .env.example             Optional settings (copy to .env)
 ```
@@ -107,7 +106,6 @@ router never does analysis.
 |---|---|---|---|
 | `nearby` | Hospitals and schools/colleges within 500 m with exact distances (edge of land to edge of place); distance to the Ring Road and whether the land is inside or outside it | OpenStreetMap (Overpass API, live) + `data/ring_road.geojson` | as mapped |
 | `elevation` | Height above sea level | Copernicus DEM GLO-30 | 30 m |
-| `high_res` | Dated pictures for the "Then and now" slider | Esri World Imagery Wayback | ~0.3–0.6 m |
 | `river` | Does the river cross the plot outline? `buried` (a covered / culvert stretch crosses: YES, invisible and buried), `visible` (only an open stretch crosses: YES, visible, not buried) or `none` (NO). Also returns the whole river for the map | `data/river.geojson` | OpenStreetMap line, volunteer-mapped |
 
 All show on the plot page (Overview).
@@ -135,6 +133,20 @@ section, run in parallel. The same outline again is instant (cached).
 2. If it needs a new outside service, add a file in `app/data_sources/`.
 3. Register it in `app/analysis/__init__.py`.
 4. Add it to `frontend/src/content/analysisSections.js` and give it a card.
+
+## The report and Gemini
+
+`POST /api/report` returns `{basic, river, text}`. Every fact and number comes from `report/facts.py`;
+Gemini only turns them into Nepali sentences (conclusion, river path, risks). The YES/NO verdict is never
+Gemini's: the PDF prints it from `river.status`.
+
+- Set `GEMINI_API_KEY` in `backend/.env` (never commit it). Without a key, or when Gemini fails, the
+  report uses fixed Nepali wording, so the PDF always downloads.
+- Only the facts are sent to Google (address, coordinates, elevation, river measurements).
+- Each plot's report is cached, so Gemini is asked once per plot. A fallback caused by a Gemini error is
+  not cached, so the next export tries Gemini again.
+- The free tier allows a fixed number of requests a day (20 for this key's model). After that the
+  report uses the fixed wording until the quota resets.
 
 ## Errors
 

@@ -1,10 +1,3 @@
-"""
-OpenStreetMap features around a plot, via the Overpass API.
-
-Hospitals, schools, colleges and universities around a plot, for the
-"nearby" check.
-"""
-
 import time
 from dataclasses import dataclass, field
 from functools import lru_cache

@@ -1,10 +1,3 @@
-"""
-BHUMI-insights API.
-
-Run:  uvicorn app.main:app --reload --port 8000
-Docs: http://localhost:8000/docs
-"""
-
 import logging
 
 from fastapi import FastAPI, Request
@@ -13,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import ALLOWED_ORIGINS, APP_NAME, APP_VERSION
-from app.routers import analysis, health
+from app.routers import analysis, health, report
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(name)s  %(message)s")
 
@@ -41,3 +34,4 @@ async def readable_validation_error(request: Request, exc: RequestValidationErro
 
 app.include_router(health.router, prefix="/api", tags=["health"])
 app.include_router(analysis.router, prefix="/api", tags=["analysis"])
+app.include_router(report.router, prefix="/api", tags=["report"])

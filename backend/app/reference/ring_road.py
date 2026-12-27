@@ -1,5 +1,3 @@
-"""Kathmandu Ring Road line and the area inside it (ingest/ring_road.py), saved locally."""
-
 from functools import lru_cache
 
 from shapely.geometry import shape

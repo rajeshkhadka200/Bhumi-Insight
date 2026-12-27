@@ -1,12 +1,3 @@
-"""
-The shape of every analysis result.
-
-Every dashboard section returns the same envelope:
-  - data:      the numbers and lists the section shows
-  - findings:  short plain-language statements, each with a level
-  - sources:   where the data came from, so every finding can be traced
-"""
-
 from datetime import datetime, timezone
 from typing import Any, Literal
 

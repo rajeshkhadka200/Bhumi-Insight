@@ -1,9 +1,3 @@
-"""
-All settings and external service addresses in one place.
-
-Values can be overridden with environment variables (see .env.example).
-"""
-
 import os
 from pathlib import Path
 
@@ -40,7 +34,7 @@ ALLOWED_ORIGINS = [
 CACHE_DIR = (BACKEND_DIR / os.getenv("BHUMI_CACHE_DIR", ".cache")).resolve()
 
 # Bump when an analysis changes, so old cached results are ignored.
-CACHE_VERSION = "6"
+CACHE_VERSION = "7"
 
 # --- Area limits -------------------------------------------------------------
 
@@ -48,7 +42,7 @@ CACHE_VERSION = "6"
 VALLEY_BOUNDS = {"south": 27.55, "north": 27.84, "west": 85.17, "east": 85.57}
 
 # Detailed analysis is meant for land parcels, not whole neighbourhoods.
-MAX_PLOT_AREA_SQM = 1_000_000  # 1 km²
+MAX_PLOT_AREA_SQM = 10_000_000  # 10 km²
 
 # Metric projection for distances and areas (UTM zone 45N covers Kathmandu).
 METRIC_CRS = "EPSG:32645"
@@ -65,4 +59,9 @@ OVERPASS_ENDPOINTS = [
     "https://overpass.kumi.systems/api/interpreter",
 ]
 
-WAYBACK_CONFIG_URL = "https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json"
+# Gemini writes the report's wording (the facts are measured here). Without a key the report
+# uses fixed wording instead. Keep the key in .env only.
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_TIMEOUT_SECONDS = 45

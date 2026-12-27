@@ -1,23 +1,3 @@
-"""
-The river checked by the app, whole, from OpenStreetMap (named in
-RIVER_NAME / UPSTREAM_NAME below; the upstream part is mapped under an older name). This is the same data Mapcarta draws.
-
-How each stretch is marked (the way Mapcarta and OpenStreetMap draw it):
-  hidden  = tunnel=culvert / tunnel=yes / covered=yes  -> dotted line: the river
-            runs covered, under roads, buildings or filled land
-  open    = everything else                             -> solid line
-
-What is kept:
-  1. Every waterway in the valley matching RIVER_NAME or UPSTREAM_NAME.
-  2. Of the UPSTREAM_NAME ones, only those joined to the main chain (another
-     stream elsewhere could share the name).
-
-Run once (or again to refresh):
-    python -m ingest.river
-
-Writes backend/data/river.geojson (lines + a "meta" block).
-"""
-
 import json
 import re
 from datetime import date

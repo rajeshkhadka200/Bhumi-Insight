@@ -1,11 +1,3 @@
-"""
-Microsoft Planetary Computer: free, open satellite and environmental data.
-
-We use it for JRC water history, the Copernicus elevation model, annual land
-cover, Landsat and Sentinel-2. Files are Cloud-Optimised GeoTIFFs, so only the
-small window around a plot is downloaded, never the whole image.
-"""
-
 import warnings
 from functools import lru_cache
 

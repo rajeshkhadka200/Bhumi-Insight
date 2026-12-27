@@ -1,5 +1,3 @@
-"""River lines from OpenStreetMap (ingest/river.py), saved locally."""
-
 from functools import lru_cache
 
 from shapely.geometry import LineString, shape

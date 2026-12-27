@@ -1,10 +1,3 @@
-"""
-Simple disk cache for analysis results.
-
-The same outline always gives the same answer, so each result is stored as a
-JSON file named after a hash of (section, outline).
-"""
-
 import hashlib
 import json
 from pathlib import Path

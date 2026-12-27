@@ -1,5 +1,3 @@
-"""The land outline sent by the frontend."""
-
 from pydantic import BaseModel, Field, field_validator, model_validator
 from shapely.geometry import Polygon
 
@@ -30,7 +28,7 @@ class PlotRequest(BaseModel):
         if area < 1:
             raise ValueError("The outline is too small.")
         if area > MAX_PLOT_AREA_SQM:
-            raise ValueError("The selected area is larger than 1 km². Select a single plot of land.")
+            raise ValueError("The selected area is larger than 10 km². Select a single plot of land.")
         return self
 
     def polygon(self) -> Polygon:

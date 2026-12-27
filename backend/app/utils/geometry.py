@@ -1,10 +1,3 @@
-"""
-Geometry helpers.
-
-Shapely works in flat coordinates, so anything measured in metres (distance,
-area, buffers) is done after projecting to UTM zone 45N.
-"""
-
 from functools import lru_cache
 
 from pyproj import Transformer

@@ -1,10 +1,3 @@
-"""
-Elevation of the land above sea level.
-
-Data: Copernicus DEM GLO-30 (~30 m). It is a *surface* model, so buildings and
-trees raise it slightly in dense areas; treat values as approximate (±2–4 m).
-"""
-
 from app.data_sources import planetary_computer as pc
 from app.schemas.plot import PlotRequest
 from app.schemas.results import SectionResult, Source

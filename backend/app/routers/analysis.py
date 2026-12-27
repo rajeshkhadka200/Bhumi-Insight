@@ -1,11 +1,3 @@
-"""
-POST /api/analysis/{section}
-
-Body: {"points": [[lat, lng], ...]} — the corners of the selected land.
-Returns one dashboard section (see app/schemas/results.py).
-Results are cached on disk, so asking again for the same land is instant.
-"""
-
 import logging
 
 from fastapi import APIRouter, HTTPException

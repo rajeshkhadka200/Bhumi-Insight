@@ -1,18 +1,3 @@
-"""
-Kathmandu Ring Road (NH39) from OpenStreetMap: the road line, and the area it
-encloses (used to tell whether a plot is inside or outside the Ring Road).
-
-Source: OpenStreetMap route relation 15099646 "Kathmandu Ring Road" (NH39,
-Wikidata Q7334739), © OpenStreetMap contributors, ODbL.
-
-Run once (or again to refresh):
-    python -m ingest.ring_road
-
-Writes backend/data/ring_road.geojson with two features:
-  role=road    the carriageways as lines
-  role=inside  the area inside the ring (holes filled)
-"""
-
 import json
 from datetime import date
 

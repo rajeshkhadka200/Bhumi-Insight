@@ -1,0 +1,10 @@
+# Local testing scratch files
+local-test/
+
+# Test cases (kept locally only)
+backend/tests/
+backend/.pytest_cache/
+.pytest_cache/
+
+# macOS
+.DS_Store

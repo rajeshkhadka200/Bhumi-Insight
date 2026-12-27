@@ -1,13 +1,3 @@
-"""
-Reference datasets: public data downloaded ONCE by the scripts in
-backend/ingest/ and stored in backend/data/. Nothing here calls the network.
-
-  river.py       River lines (covered and open stretches)
-  ring_road.py   Kathmandu Ring Road line and the area inside it
-
-Each loader reads its file on first use and keeps it in memory.
-"""
-
 import json
 from functools import lru_cache
 
