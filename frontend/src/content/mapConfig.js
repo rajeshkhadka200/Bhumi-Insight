@@ -1,6 +1,3 @@
-// Static map configuration. Everything the map needs to know about
-// Kathmandu Valley and the available basemaps lives here.
-
 // The map is limited to this area: no tiles are loaded outside it, the user
 // cannot pan or zoom out beyond it, and search only returns places inside it.
 const VALLEY_SOUTH = 27.55;

@@ -10,7 +10,7 @@ const MIN_LENGTH = 3;
  * Results are only returned for the query they belong to, so suggestions for
  * an earlier query never show (or get picked) while the user is still typing.
  */
-export function useLocationSearch(query) {
+export function useLocationSearch(query, lang = "en") {
   const [state, setState] = useState({ query: "", status: "idle", results: [], error: null });
   const trimmed = query.trim();
   const tooShort = trimmed.length < MIN_LENGTH;
@@ -21,15 +21,16 @@ export function useLocationSearch(query) {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const results = await searchPlaces(trimmed, { signal: controller.signal });
-        setState({ query: trimmed, status: results.length ? "success" : "empty", results, error: null });
+        const results = await searchPlaces(trimmed, { signal: controller.signal, lang });
+        setState({ query: trimmed, lang, status: results.length ? "success" : "empty", results, error: null });
       } catch (error) {
         if (error.name === "AbortError") return;
         setState({
           query: trimmed,
+          lang,
           status: "error",
           results: [],
-          error: "Search is unavailable right now. Check your connection and try again.",
+          error: "unavailable",
         });
       }
     }, DEBOUNCE_MS);
@@ -38,9 +39,9 @@ export function useLocationSearch(query) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [trimmed, tooShort]);
+  }, [trimmed, tooShort, lang]);
 
   if (tooShort) return { status: "idle", results: [], error: null, minLength: MIN_LENGTH };
-  if (state.query !== trimmed) return { status: "loading", results: [], error: null, minLength: MIN_LENGTH };
+  if (state.query !== trimmed || state.lang !== lang) return { status: "loading", results: [], error: null, minLength: MIN_LENGTH };
   return { status: state.status, results: state.results, error: state.error, minLength: MIN_LENGTH };
 }

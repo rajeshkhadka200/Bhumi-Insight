@@ -1,44 +1,31 @@
 import { useRef, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
-import { ANALYSIS_SECTIONS, isCurrentResult } from "@/content/analysisSections";
-import { analyzeSection } from "@/utils/api";
-import { getPlots, updatePlot } from "@/utils/plotStorage";
+import { fetchReport } from "@/utils/api";
+import { useT } from "@/i18n/language";
 
-// The report uses every check except the high-detail "Then and now" tiles,
-// which are an interactive slider and have no place on paper.
-// A check still running after this long is left out (and named as missing) rather than holding up the download.
-const CHECK_TIMEOUT_MS = 120000;
-const REPORT_SECTIONS = ANALYSIS_SECTIONS.map((s) => s.id).filter((id) => id !== "high_res");
+// Gemini can take a while on a plot's first report; the server answers from its cache after that.
+const REPORT_TIMEOUT_MS = 150000;
 
-/** "Export Insights": runs any checks not yet done for this plot, then downloads a PDF report. */
+/** "Export Insights": asks the server for the report's facts and Nepali wording, then downloads a one-page PDF. */
 export default function ExportButton({ plot, className = "" }) {
-  const [status, setStatus] = useState(null); // null | string (progress) | { error }
-  const busy = typeof status === "string";
+  const { t } = useT();
+  const [status, setStatus] = useState(null); // null | { key } (progress) | { error }
+  const busy = Boolean(status && !status.error);
   const running = useRef(false);
 
   async function exportReport() {
     if (running.current) return;
     running.current = true;
     try {
-      const missing = REPORT_SECTIONS.filter((id) => !isCurrentResult(id, plot.analysis?.[id]));
-      let done = 0;
-      setStatus(missing.length ? `Running checks 0/${missing.length}…` : "Preparing report…");
-      await Promise.all(
-        missing.map((section) =>
-          analyzeSection(section, plot.points, { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) })
-            .then((result) => updatePlot(plot.id, (p) => ({ analysis: { ...p.analysis, [section]: result } })))
-            .catch(() => {}) // a check that fails is listed as missing in the report
-            .finally(() => setStatus(`Running checks ${++done}/${missing.length}…`)),
-        ),
-      );
-      const latest = getPlots().find((p) => p.id === plot.id) || plot;
-      if (!REPORT_SECTIONS.some((id) => isCurrentResult(id, latest.analysis?.[id]))) throw new Error("no results");
+      setStatus({ key: "export.writing" });
+      const report = await fetchReport(plot.points, plot.location?.label, { signal: AbortSignal.timeout(REPORT_TIMEOUT_MS) });
+      setStatus({ key: "export.preparing" });
       const { buildReport, reportFileName } = await import("@/utils/exportReport");
-      const doc = await buildReport(latest, (msg) => setStatus(msg));
-      doc.save(reportFileName(latest));
+      const doc = await buildReport(plot, report);
+      doc.save(reportFileName(plot));
       setStatus(null);
     } catch {
-      setStatus({ error: "Couldn’t make the report. Check the connection to the server and try again." });
+      setStatus({ error: "export.error" });
     } finally {
       running.current = false;
     }
@@ -46,19 +33,13 @@ export default function ExportButton({ plot, className = "" }) {
 
   return (
     <div className="relative">
-      <button
-        type="button"
-        onClick={exportReport}
-        disabled={busy}
-        aria-busy={busy}
-        className={className}
-      >
+      <button type="button" onClick={exportReport} disabled={busy} aria-busy={busy} className={className}>
         {busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-        <span>{busy ? status : "Export Insights"}</span>
+        <span>{busy ? t(status.key) : t("export.button")}</span>
       </button>
       {status?.error && (
         <p role="alert" className="absolute right-0 top-full z-10 mt-2 w-64 rounded-lg bg-white p-2.5 text-xs text-red-700 shadow-lg">
-          {status.error}
+          {t(status.error)}
         </p>
       )}
     </div>

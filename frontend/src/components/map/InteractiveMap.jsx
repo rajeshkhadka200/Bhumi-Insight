@@ -11,8 +11,11 @@ import LayerSwitcher from "./LayerSwitcher";
 import MapControls from "./MapControls";
 import DrawToolbar from "./DrawToolbar";
 import LocationSearch from "./LocationSearch";
+import LanguageSwitch from "@/components/ui/LanguageSwitch";
+import { useT } from "@/i18n/language";
+import { useCompactCredits } from "@/components/map/useCompactCredits";
 
-const DRAFT_STYLE = { color: "#ffffff", weight: 2.5, dashArray: "6 6", fillColor: "#4f8a68", fillOpacity: 0.3 };
+const DRAFT_STYLE = { color: "#ffffff", weight: 2.5, dashArray: "6 6", fillColor: "#171717", fillOpacity: 0.3 };
 
 const pinIcon = L.divIcon({ className: "", html: '<div class="map-pin"></div>', iconSize: [28, 28], iconAnchor: [14, 30] });
 const vertexIcon = L.divIcon({ className: "", html: '<div class="map-vertex"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
@@ -20,11 +23,6 @@ const firstVertexIcon = L.divIcon({ className: "", html: '<div class="map-vertex
 
 const VALLEY_BOUNDS = L.latLngBounds(KATHMANDU_VALLEY.bounds);
 
-const GEOLOCATION_ERRORS = {
-  1: "Location permission was denied. Allow it in your browser settings to use this.",
-  2: "Your location could not be determined.",
-  3: "Finding your location took too long. Please try again.",
-};
 
 function DrawClicks({ enabled, onClick }) {
   useMapEvents({
@@ -45,6 +43,7 @@ function DrawClicks({ enabled, onClick }) {
  */
 export default function InteractiveMap({ startDrawing = false, onProcess, plotCount = 0 }) {
   const [map, setMap] = useState(null);
+  useCompactCredits(map);
   const [basemapId, setBasemapId] = useState(DEFAULT_BASEMAP);
   const [drawing, setDrawing] = useState(startDrawing);
   const [points, setPoints] = useState([]);
@@ -52,6 +51,7 @@ export default function InteractiveMap({ startDrawing = false, onProcess, plotCo
   const [locating, setLocating] = useState(false);
   const [notice, setNotice] = useState(null);
   const { focus, setFocus } = useMapFocus();
+  const { t } = useT();
 
   const canLocate = typeof navigator !== "undefined" && "geolocation" in navigator;
   const validation = useMemo(() => validatePlot(points), [points]);
@@ -119,7 +119,7 @@ export default function InteractiveMap({ startDrawing = false, onProcess, plotCo
         setLocating(false);
         const position = [pos.coords.latitude, pos.coords.longitude];
         if (!isInsideValley(position)) {
-          setNotice("You are outside Kathmandu Valley. This map only covers the valley.");
+          setNotice("map.outsideValley");
           return;
         }
         setUserLocation({ position, accuracy: pos.coords.accuracy });
@@ -127,7 +127,8 @@ export default function InteractiveMap({ startDrawing = false, onProcess, plotCo
       },
       (err) => {
         setLocating(false);
-        setNotice(GEOLOCATION_ERRORS[err.code] || "Your location could not be determined.");
+        // Message keys, so the notice follows a language change while it is showing.
+        setNotice([1, 2, 3].includes(err.code) ? `map.geo.${err.code}` : "map.geo.2");
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     );
@@ -146,7 +147,7 @@ export default function InteractiveMap({ startDrawing = false, onProcess, plotCo
         maxBounds={VALLEY_BOUNDS}
         maxBoundsViscosity={1}
         zoomControl={false}
-        className="h-full w-full"
+        className="compact-credits h-full w-full"
       >
         <BasemapLayers basemapId={basemapId} />
         <DrawClicks enabled={drawing} onClick={(p) => setPoints((pts) => [...pts, p])} />
@@ -187,29 +188,30 @@ export default function InteractiveMap({ startDrawing = false, onProcess, plotCo
       <div className="pointer-events-none absolute inset-x-3 top-3 z-[1000] flex items-start gap-2">
         <LocationSearch
           variant="floating"
-          placeholder="Search Kathmandu Valley"
+          placeholder={t("search.placeholderMap")}
           history
           onSelect={setFocus}
           onClear={() => setFocus(null)}
           className="pointer-events-auto w-full max-w-md flex-1 sm:flex-none sm:w-[26rem]"
         />
         <div className="hidden flex-1 sm:block" />
+        <LanguageSwitch variant="floating" className="pointer-events-auto" />
         <Link
           to="/dashboard"
-          className="pointer-events-auto inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-white px-3.5 text-sm font-medium text-charcoal-900 shadow-lg ring-1 ring-black/5 hover:bg-paper"
-          aria-label="Open dashboard"
+          className="pointer-events-auto inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-white/95 px-3.5 text-sm font-medium text-charcoal-900 shadow-float ring-1 ring-black/5 backdrop-blur transition-colors hover:bg-white"
+          aria-label={t("map.openDashboard")}
         >
-          <LayoutDashboard size={18} className="text-forest-700" />
-          <span className="hidden sm:inline">Dashboard</span>
+          <LayoutDashboard size={17} className="text-charcoal-500" />
+          <span className="hidden sm:inline">{t("nav.dashboard")}</span>
           {plotCount > 0 && (
-            <span className="rounded-full bg-forest-800 px-1.5 text-[11px] font-semibold leading-5 text-white">{plotCount}</span>
+            <span className="rounded-md bg-brand-50 px-1.5 text-[11px] font-semibold leading-5 text-brand-700 tabular-nums">{plotCount}</span>
           )}
         </Link>
       </div>
 
       {notice && (
-        <div role="alert" className="absolute left-1/2 top-[4.5rem] z-[1000] w-[min(26rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-lg bg-charcoal-900/90 px-4 py-2.5 text-sm text-white shadow-lg">
-          {notice}
+        <div role="alert" className="absolute left-1/2 top-[4.5rem] z-[1000] w-[min(26rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-xl bg-charcoal-900/90 px-4 py-2.5 text-sm text-white shadow-float backdrop-blur">
+          {t(notice)}
         </div>
       )}
 
@@ -247,9 +249,9 @@ export default function InteractiveMap({ startDrawing = false, onProcess, plotCo
         <button
           type="button"
           onClick={startDraw}
-          className="absolute bottom-8 left-1/2 z-[1000] inline-flex h-12 -translate-x-1/2 items-center gap-2 rounded-full bg-forest-800 px-6 text-[15px] font-semibold text-white shadow-xl hover:bg-forest-700"
+          className="absolute bottom-8 left-1/2 z-[1000] inline-flex h-12 -translate-x-1/2 items-center gap-2 rounded-full bg-brand-gradient px-6 text-[15px] font-semibold text-white shadow-float ring-1 ring-white/20 transition-[filter] hover:brightness-110 active:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
-          <PenLine size={18} /> Select land
+          <PenLine size={18} /> {t("action.selectLand")}
         </button>
       )}
     </div>

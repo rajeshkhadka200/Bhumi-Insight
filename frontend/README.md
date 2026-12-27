@@ -32,7 +32,6 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run preview`,
   - map of the outline with measurements (ropani, bigha, m², sq ft, side lengths)
   - **River**: YES / NO — does the river cross the land, and is it visible or buried? A swipe
     compares the river map (dotted where covered) with today's satellite view
-  - **Then and now**: drag a handle to compare detailed pictures from two dates
   - **Nearby**: inside or outside the Ring Road and its distance; hospitals and schools/colleges within 500 m,
     each with its exact distance
   - data sources
@@ -44,7 +43,6 @@ Results are stored with the plot in the browser, so reopening a plot is instant.
 | Satellite and terrain basemaps | Esri World Imagery (+ place labels), Esri World Topographic Map |
 | Place search and address | OpenStreetMap Nominatim (Kathmandu Valley only, 1 request/second, cached) |
 | Everything else | The BHUMI-insights backend (`/api/analysis/...`) |
-| Dated detailed pictures | Esri World Imagery Wayback tiles (URLs come from the backend) |
 
 ## Folder structure
 
@@ -52,13 +50,15 @@ Results are stored with the plot in the browser, so reopening a plot is instant.
 src/
   components/
     layout/        Sidebar, Header, DashboardLayout
-    dashboard/     WelcomeSection, SummaryCards, RecentActivity (plot list), PlotReport (header, tab bar, Overview),
-                   ExportButton ("Export Insights" PDF), PlotPreviewMap
+    dashboard/     WelcomeSection (shown when no plot exists yet), RecentActivity (plot list), PlotReport (header, tab bar, Overview),
+                   ExportButton ("Export Insights": one-page Nepali PDF), PlotPreviewMap
       analysis/    SectionCard (loading / error / retry), NearbyCard, HighResCompare, RiverCompare
                    (river map with dotted covered stretches | satellite today, swipe),
                    SourcesList
     map/           InteractiveMap, BasemapLayers, LayerSwitcher, MapControls, LocationSearch, DrawToolbar
-    ui/            Button, Card, EmptyState, Popover, ComingSoon
+    ui/            Button, Card, EmptyState, Popover, ComingSoon, LanguageSwitch (EN | नेपाली)
+  i18n/            messages.js (every on-screen text in English and Nepali), language.js (useT, lookup),
+                   LanguageProvider (choice kept in localStorage, key bhumi.lang.v1)
   content/         Static config: map settings, navigation, land units, analysis sections
   hooks/           usePlotAnalysis (runs the open tab's sections), usePlotDetails (address), useLocationSearch,
                    usePlots, useMapFocus, useCompletePlot
@@ -66,11 +66,32 @@ src/
                    ComingSoonPage, NotFound
   styles/          globals.css (Tailwind theme, Leaflet tweaks, compare slider)
   utils/           api (backend calls), geometry, format, geocoding, plotAnalysis, plotStorage (plots live in this
-                   browser's localStorage, key bhumi.plots.v1), searchHistory (map search history), exportReport (builds the PDF with jsPDF),
+                   browser's localStorage, key bhumi.plots.v1), searchHistory (map search history), exportReport (draws the one-page Nepali report on a canvas, saved as PDF with jsPDF),
                    fallbackTileLayer (fills missing archive tiles)
   App.jsx          Routes
   main.jsx         Entry point
 ```
+
+## The PDF report
+
+"Export Insights" calls `POST /api/report` (facts plus Nepali wording written by Gemini on the server),
+then `utils/exportReport.js` draws one A4 page: header, basic details (location, latitude/longitude,
+elevation) and the conclusion (river yes/no, its path with a diagram, possible risks). The page is drawn
+on a canvas because jsPDF can't join Nepali letters; the canvas uses the browser's text engine.
+The paragraph text shrinks if needed so the report always fits one page.
+
+## Languages
+
+The dashboard and the map page switch between English and Nepali (the switch is in the dashboard header and
+on the map). The PDF report is always Nepali, whatever the screen language.
+
+- Text: components call `const { t } = useT()` and `t("key", { vars })`; add every new text to both
+  `en` and `ne` in `src/i18n/messages.js`. A missing Nepali entry falls back to English.
+- Numbers and dates: use the helpers in `utils/format.js`; they follow the chosen language (Nepali digits,
+  Nepali unit and month names). Coordinates stay in 0–9. The PDF uses `formatsFor("ne")`.
+- Font: Poppins draws Nepali digits as 0–9 shapes, so `index.html` loads Mukta for just the ten digits.
+- Text from data (place names, addresses, project details from news) is shown as published; place search asks
+  OpenStreetMap for Nepali names when the screen is in Nepali.
 
 ## Adding a section
 

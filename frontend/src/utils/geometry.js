@@ -1,33 +1,52 @@
 // The backend refuses larger outlines; keep the two limits in step.
-const MAX_PLOT_AREA_SQM = 1_000_000;
+export const MAX_PLOT_AREA_SQM = 10_000_000;
 
 // Pure geometry helpers. Points are always [lat, lng] arrays in degrees.
-// Area and distance use a spherical Earth model, which is accurate to well
-// under 1% at parcel scale.
+//
+// Lengths and areas are measured on the WGS84 ellipsoid (the shape GPS and
+// survey maps use). Around a plot, the ground is treated as flat: each point is
+// placed on a plane using the ellipsoid's north-south and east-west radii of
+// curvature at the plot's latitude. At parcel scale (up to 1 km) this matches a
+// full geodesic calculation to better than 0.01%.
 
-const EARTH_RADIUS_M = 6378137;
+const WGS84_A = 6378137; // equatorial radius, m
+const WGS84_F = 1 / 298.257223563;
+const WGS84_E2 = WGS84_F * (2 - WGS84_F);
 const toRad = (deg) => (deg * Math.PI) / 180;
 
-/** Great-circle distance between two points, in metres. */
-export function distance([lat1, lng1], [lat2, lng2]) {
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(a));
+/** Metres per degree of latitude and of longitude at a latitude. */
+function metresPerDegree(lat) {
+  const s = Math.sin(toRad(lat));
+  const w = 1 - WGS84_E2 * s * s;
+  const meridian = (WGS84_A * (1 - WGS84_E2)) / w ** 1.5; // north-south radius of curvature
+  const primeVertical = WGS84_A / Math.sqrt(w); // east-west radius of curvature
+  return { lat: toRad(1) * meridian, lng: toRad(1) * primeVertical * Math.cos(toRad(lat)) };
 }
 
-/** Geodesic polygon area in square metres (spherical excess approximation). */
+/** Points as [x, y] metres on a flat plane around their mean latitude. */
+function toPlane(points) {
+  const lat0 = points.reduce((sum, p) => sum + p[0], 0) / points.length;
+  const k = metresPerDegree(lat0);
+  return points.map(([lat, lng]) => [lng * k.lng, lat * k.lat]);
+}
+
+/** Distance between two points, in metres. */
+export function distance(a, b) {
+  const [[x1, y1], [x2, y2]] = toPlane([a, b]);
+  return Math.hypot(x2 - x1, y2 - y1);
+}
+
+/** Polygon area in square metres. */
 export function polygonArea(points) {
   if (points.length < 3) return 0;
-  let total = 0;
-  for (let i = 0; i < points.length; i++) {
-    const [lat1, lng1] = points[i];
-    const [lat2, lng2] = points[(i + 1) % points.length];
-    total += toRad(lng2 - lng1) * (2 + Math.sin(toRad(lat1)) + Math.sin(toRad(lat2)));
+  const xy = toPlane(points);
+  let twice = 0;
+  for (let i = 0; i < xy.length; i++) {
+    const [x1, y1] = xy[i];
+    const [x2, y2] = xy[(i + 1) % xy.length];
+    twice += x1 * y2 - x2 * y1;
   }
-  return Math.abs((total * EARTH_RADIUS_M * EARTH_RADIUS_M) / 2);
+  return Math.abs(twice) / 2;
 }
 
 /** Length of every side of a closed polygon, in metres. */
@@ -105,26 +124,35 @@ function isSelfIntersecting(points) {
 
 /**
  * Checks whether a set of points forms a usable plot outline.
- * Returns { valid, message } with a plain-language message.
+ * Returns { valid, problem, remaining } — `problem` is "more_corners", "crossing", "too_small" or "too_large"
+ * (the screens turn it into words in the chosen language); `remaining` is how many corners are still needed.
  */
 export function validatePlot(points) {
   if (points.length < 3) {
-    const remaining = 3 - points.length;
-    return {
-      valid: false,
-      message: `Add ${remaining} more corner${remaining === 1 ? "" : "s"} to close the plot.`,
-    };
+    return { valid: false, problem: "more_corners", remaining: 3 - points.length };
   }
   if (isSelfIntersecting(points)) {
-    return { valid: false, message: "The plot edges cross each other. Move or remove a corner." };
+    return { valid: false, problem: "crossing" };
   }
   const area = polygonArea(points);
   if (area < 1) {
-    return { valid: false, message: "The plot is too small. Spread the corners further apart." };
+    return { valid: false, problem: "too_small" };
   }
   if (area > MAX_PLOT_AREA_SQM) {
-    return { valid: false, message: "That's larger than 1 km². Select a single plot of land." };
+    return { valid: false, problem: "too_large" };
   }
-  return { valid: true, message: "" };
+  return { valid: true, problem: null };
 }
 
+
+/** Every measurement shown for a plot, from its corners. */
+export function measureGeometry(points) {
+  return {
+    areaSqm: polygonArea(points),
+    perimeterM: perimeter(points),
+    sides: sideLengths(points),
+    centroid: centroid(points),
+    bounds: bounds(points),
+    cornerCount: points.length,
+  };
+}

@@ -2,14 +2,16 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Search, MapPin, Loader2, X, History } from "lucide-react";
 import { useLocationSearch } from "@/hooks/useLocationSearch";
 import { addToSearchHistory, clearSearchHistory, getSearchHistory, removeFromSearchHistory } from "@/utils/searchHistory";
+import { formatDigits } from "@/utils/format";
+import { useT } from "@/i18n/language";
 
 const MAX_RECENT_MATCHES = 3;
 
 const INPUT_STYLES = {
   default:
-    "h-10 rounded-lg border border-line bg-white pl-9 pr-9 text-sm focus:border-forest-500 focus:outline-none focus:ring-2 focus:ring-forest-500/20",
+    "h-9 rounded-lg border border-line bg-subtle pl-9 pr-9 text-sm transition-colors hover:border-charcoal-400/40 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-3 focus:ring-brand-500/15",
   floating:
-    "h-12 rounded-xl border-0 bg-white pl-11 pr-10 text-[15px] shadow-lg ring-1 ring-black/5 focus:outline-none focus:ring-2 focus:ring-forest-500/40",
+    "h-11 rounded-xl border-0 bg-white pl-11 pr-10 text-[15px] shadow-float ring-1 ring-black/5 focus:outline-none focus:ring-2 focus:ring-brand-500/40",
 };
 
 /**
@@ -21,7 +23,7 @@ const INPUT_STYLES = {
 export default function LocationSearch({
   onSelect,
   onClear,
-  placeholder = "Search a place in Kathmandu Valley",
+  placeholder,
   variant = "default",
   className = "",
   autoFocus = false,
@@ -31,7 +33,8 @@ export default function LocationSearch({
   const [recent, setRecent] = useState(() => (history ? getSearchHistory() : []));
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
-  const { status, results, error, minLength } = useLocationSearch(query);
+  const { t, lang } = useT();
+  const { status, results, minLength } = useLocationSearch(query, lang);
   const containerRef = useRef(null);
   const listId = useId();
 
@@ -93,10 +96,10 @@ export default function LocationSearch({
         aria-expanded={showPanel}
         aria-controls={listId}
         aria-autocomplete="list"
-        aria-label="Search location"
+        aria-label={t("search.label")}
         autoFocus={autoFocus}
         value={query}
-        placeholder={placeholder}
+        placeholder={placeholder ?? t("search.placeholder")}
         onChange={(e) => {
           setQuery(e.target.value);
           if (!e.target.value) onClear?.();
@@ -113,7 +116,7 @@ export default function LocationSearch({
       />
       <span className={`absolute top-1/2 -translate-y-1/2 ${variant === "floating" ? "right-3.5" : "right-2.5"}`}>
         {status === "loading" ? (
-          <Loader2 size={16} className="animate-spin text-charcoal-400" aria-label="Searching" />
+          <Loader2 size={16} className="animate-spin text-charcoal-400" aria-label={t("search.searching")} />
         ) : (
           query && (
             <button
@@ -124,7 +127,7 @@ export default function LocationSearch({
                 onClear?.();
               }}
               className="rounded p-0.5 text-charcoal-400 hover:text-charcoal-700"
-              aria-label="Clear search"
+              aria-label={t("search.clear")}
             >
               <X size={15} />
             </button>
@@ -133,35 +136,35 @@ export default function LocationSearch({
       </span>
 
       {showPanel && (
-        <div className="absolute left-0 right-0 top-full z-[1300] mt-1.5 overflow-hidden rounded-xl border border-line bg-white shadow-xl">
+        <div className="absolute left-0 right-0 top-full z-[1300] mt-1.5 overflow-hidden rounded-xl border border-line bg-white shadow-float">
           {recentShown.length > 0 && (
             <div className="flex items-center justify-between px-4 pb-0.5 pt-2.5">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-charcoal-400">Recent searches</span>
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-charcoal-400">{t("search.recent")}</span>
               {!typed && (
                 <button
                   type="button"
                   onClick={() => setRecent(clearSearchHistory())}
                   className="rounded text-xs font-medium text-charcoal-500 hover:text-charcoal-900"
                 >
-                  Clear all
+                  {t("search.clearAll")}
                 </button>
               )}
             </div>
           )}
           {typed && recentShown.length === 0 && status === "idle" && (
             <p className="px-4 py-3 text-sm text-charcoal-500">
-              Type at least {minLength} letters to search.
+              {t("search.minLength", { n: formatDigits(minLength) })}
             </p>
           )}
           {typed && status === "loading" && options.length === 0 && (
-            <p className="px-4 py-3 text-sm text-charcoal-500">Searching…</p>
+            <p className="px-4 py-3 text-sm text-charcoal-500">{t("search.searching")}</p>
           )}
           {typed && status === "empty" && recentShown.length === 0 && (
             <p className="px-4 py-3 text-sm text-charcoal-500">
-              No places in Kathmandu Valley match “{query.trim()}”.
+              {t("search.empty", { query: query.trim() })}
             </p>
           )}
-          {typed && status === "error" && <p className="px-4 py-3 text-sm text-red-700">{error}</p>}
+          {typed && status === "error" && <p className="px-4 py-3 text-sm text-red-700">{t("search.error")}</p>}
           {options.length > 0 && (
             <ul id={listId} role="listbox" className="max-h-72 overflow-y-auto py-1">
               {options.map((place, i) => (
@@ -171,13 +174,13 @@ export default function LocationSearch({
                     onMouseEnter={() => setHighlight(i)}
                     onClick={() => choose(place)}
                     className={`flex w-full items-start gap-3 px-4 py-2.5 text-left ${place.recent ? "pr-11" : ""} ${
-                      i === highlight ? "bg-forest-50" : ""
+                      i === highlight ? "bg-brand-50" : ""
                     }`}
                   >
                     {place.recent ? (
-                      <History size={16} className="mt-0.5 shrink-0 text-charcoal-400" aria-label="Recent search" />
+                      <History size={16} className="mt-0.5 shrink-0 text-charcoal-400" aria-label={t("search.recentOne")} />
                     ) : (
-                      <MapPin size={16} className="mt-0.5 shrink-0 text-forest-600" />
+                      <MapPin size={16} className="mt-0.5 shrink-0 text-brand-600" />
                     )}
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium text-charcoal-900">
@@ -195,7 +198,7 @@ export default function LocationSearch({
                         setRecent(removeFromSearchHistory(place.id));
                         setHighlight(0);
                       }}
-                      aria-label={`Remove ${place.name} from recent searches`}
+                      aria-label={t("search.remove", { name: place.name })}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-charcoal-400 hover:bg-paper hover:text-charcoal-700"
                     >
                       <X size={14} />
@@ -207,7 +210,7 @@ export default function LocationSearch({
           )}
           {typed && (
             <p className="border-t border-line px-4 py-1.5 text-[10px] text-charcoal-400">
-              Search by OpenStreetMap Nominatim
+              {t("search.credit")}
             </p>
           )}
         </div>

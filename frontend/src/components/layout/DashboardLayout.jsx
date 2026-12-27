@@ -12,9 +12,9 @@ export default function DashboardLayout({ title, children }) {
   return (
     <div className="min-h-screen">
       <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
-      <div className="flex min-h-screen min-w-0 flex-col lg:pl-64">
+      <div className="flex min-h-screen min-w-0 flex-col lg:pl-60">
         <Header title={title} onMenuClick={() => setMenuOpen(true)} />
-        <main className="flex-1 px-4 pb-10 pt-2 sm:px-6 lg:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-16 pt-6 sm:px-6 lg:px-8 lg:pt-8">{children}</main>
       </div>
     </div>
   );

@@ -1,9 +1,3 @@
-// Nominatim (OpenStreetMap) geocoding client.
-// Usage policy: https://operations.osmfoundation.org/policies/nominatim/
-//  - at most 1 request per second  → requests are queued and spaced out
-//  - no heavy / bulk use           → results are cached in memory
-//  - attribution is shown on the map
-
 import { KATHMANDU_VALLEY, isInsideValley } from "@/content/mapConfig";
 
 const BASE_URL = "https://nominatim.openstreetmap.org";
@@ -62,8 +56,9 @@ function area(a = {}) {
 /**
  * Searches for places inside Kathmandu Valley only.
  * Returns [{ id, name, description, position: [lat, lng] }].
+ * `lang` "ne" asks for Nepali names where OpenStreetMap has them (English otherwise).
  */
-export async function searchPlaces(query, { signal } = {}) {
+export async function searchPlaces(query, { signal, lang = "en" } = {}) {
   const params = new URLSearchParams({
     q: query,
     format: "jsonv2",
@@ -72,7 +67,7 @@ export async function searchPlaces(query, { signal } = {}) {
     countrycodes: "np",
     viewbox: KATHMANDU_VALLEY.viewbox.join(","),
     bounded: "1",
-    "accept-language": "en",
+    "accept-language": lang === "ne" ? "ne,en" : "en",
   });
   const data = await cachedRequest(`${BASE_URL}/search?${params}`, signal);
   return data
@@ -111,4 +106,16 @@ export async function reverseGeocode([lat, lng], { signal } = {}) {
     district: a.county || a.state_district || null,
     province: a.state || null,
   };
+}
+
+/**
+ * A short address for headings: road, neighbourhood and ward, e.g.
+ * "Hattisar Sadak, Kamalpokhari, Kathmandu-01". Adds the municipality only when the
+ * ward is missing. Falls back to the full address.
+ */
+export function shortAddress(location) {
+  if (!location) return null;
+  const parts = [location.road, location.locality, location.ward || location.municipality].filter(Boolean);
+  const unique = parts.filter((p, i) => parts.findIndex((q) => q.toLowerCase() === p.toLowerCase()) === i);
+  return unique.length >= 2 ? unique.join(", ") : location.label;
 }

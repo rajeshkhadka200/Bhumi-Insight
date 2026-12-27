@@ -19,7 +19,7 @@ export function usePlotDetails(plot) {
     fetchLocation(plot.geometry.centroid, { signal: controller.signal })
       .then((location) => updatePlot(id, { location: location || { label: null } }))
       .catch((err) => {
-        if (err.name !== "AbortError") setError({ plotId: id, message: "The address couldn’t be loaded." });
+        if (err.name !== "AbortError") setError({ plotId: id, message: "error.address" }); // message key
       });
     return () => controller.abort();
     // The centroid never changes for a given id.

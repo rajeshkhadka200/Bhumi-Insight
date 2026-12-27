@@ -1,4 +1,5 @@
 import { BASEMAPS, KATHMANDU_VALLEY } from "@/content/mapConfig";
+import { useT } from "@/i18n/language";
 
 const THUMB_ZOOM = 13;
 
@@ -14,19 +15,22 @@ function thumbnailUrl(basemap) {
 
 /** Google-Maps-style toggle: a thumbnail of the other view; click to switch. */
 export default function LayerSwitcher({ basemapId, onChange }) {
+  const { t } = useT();
   const next = Object.values(BASEMAPS).find((b) => b.id !== basemapId);
+  const nextLabel = t(`map.${next.id}`);
+  const switchText = t("map.switchView", { view: nextLabel.toLowerCase() });
 
   return (
     <button
       type="button"
       onClick={() => onChange(next.id)}
-      aria-label={`Switch to ${next.label.toLowerCase()} view`}
-      title={`Switch to ${next.label.toLowerCase()} view`}
-      className="group relative h-[72px] w-[72px] overflow-hidden rounded-xl border-2 border-white bg-white shadow-lg ring-1 ring-black/10 transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+      aria-label={switchText}
+      title={switchText}
+      className="group relative h-[68px] w-[68px] overflow-hidden rounded-xl border-2 border-white bg-white shadow-float ring-1 ring-black/10 transition-transform duration-150 hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
     >
       <img src={thumbnailUrl(next)} alt="" className="h-full w-full object-cover" draggable="false" />
       <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-1 pb-1 pt-4 text-center text-[11px] font-medium text-white">
-        {next.label}
+        {nextLabel}
       </span>
     </button>
   );

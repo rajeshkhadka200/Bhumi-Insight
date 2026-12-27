@@ -1,11 +1,12 @@
 import { Plus, Minus, LocateFixed, Loader2, Expand } from "lucide-react";
+import { useT } from "@/i18n/language";
 
 const button =
-  "flex h-10 w-10 items-center justify-center text-charcoal-700 hover:bg-paper hover:text-charcoal-900 disabled:cursor-not-allowed disabled:text-charcoal-400 disabled:hover:bg-transparent";
+  "flex h-10 w-10 items-center justify-center text-charcoal-700 transition-colors hover:bg-charcoal-900/5 hover:text-charcoal-900 disabled:cursor-not-allowed disabled:text-charcoal-400 disabled:hover:bg-transparent";
 
 function Group({ children }) {
   return (
-    <div className="flex flex-col divide-y divide-line overflow-hidden rounded-lg bg-white shadow-lg ring-1 ring-black/5">
+    <div className="flex flex-col divide-y divide-line overflow-hidden rounded-xl bg-white/95 shadow-float ring-1 ring-black/5 backdrop-blur">
       {children}
     </div>
   );
@@ -13,10 +14,11 @@ function Group({ children }) {
 
 /** Bottom-right map controls, Google-Maps style. */
 export default function MapControls({ onZoomIn, onZoomOut, onShowValley, onLocate, locating, canLocate, className = "" }) {
+  const { t } = useT();
   return (
     <div className={`flex flex-col items-end gap-2 ${className}`}>
       <Group>
-        <button type="button" onClick={onShowValley} className={button} aria-label="Show whole valley" title="Show whole valley">
+        <button type="button" onClick={onShowValley} className={button} aria-label={t("map.showValley")} title={t("map.showValley")}>
           <Expand size={17} />
         </button>
         <button
@@ -24,17 +26,17 @@ export default function MapControls({ onZoomIn, onZoomOut, onShowValley, onLocat
           onClick={onLocate}
           disabled={!canLocate || locating}
           className={button}
-          aria-label="Show my location"
-          title={canLocate ? "Show my location" : "Location is not supported in this browser"}
+          aria-label={t("map.myLocation")}
+          title={canLocate ? t("map.myLocation") : t("map.noLocation")}
         >
           {locating ? <Loader2 size={17} className="animate-spin" /> : <LocateFixed size={17} />}
         </button>
       </Group>
       <Group>
-        <button type="button" onClick={onZoomIn} className={button} aria-label="Zoom in" title="Zoom in">
+        <button type="button" onClick={onZoomIn} className={button} aria-label={t("map.zoomIn")} title={t("map.zoomIn")}>
           <Plus size={18} />
         </button>
-        <button type="button" onClick={onZoomOut} className={button} aria-label="Zoom out" title="Zoom out">
+        <button type="button" onClick={onZoomOut} className={button} aria-label={t("map.zoomOut")} title={t("map.zoomOut")}>
           <Minus size={18} />
         </button>
       </Group>

@@ -1,6 +1,4 @@
-// Browser storage for plots the user has drawn.
-// This is a stand-in for a future backend API: swap these functions for
-// network calls and the rest of the app keeps working.
+import { measureGeometry } from "./geometry";
 
 const STORAGE_KEY = "bhumi.plots.v1";
 const CHANGE_EVENT = "bhumi:plots-changed";
@@ -21,7 +19,9 @@ function read() {
   cachedRaw = raw;
   try {
     const parsed = raw ? JSON.parse(raw) : EMPTY;
-    cachedPlots = Array.isArray(parsed) ? parsed : EMPTY;
+    // Measurements are always worked out again from the corners, so plots saved
+    // by an older version show today's (corrected) numbers.
+    cachedPlots = Array.isArray(parsed) ? parsed.map((p) => (Array.isArray(p?.points) ? { ...p, geometry: measureGeometry(p.points) } : p)) : EMPTY;
   } catch {
     cachedPlots = EMPTY;
   }

@@ -1,18 +1,16 @@
-// Traditional Nepali land measurement units, in square metres.
-// Hill system (used in Kathmandu Valley): Ropani – Aana – Paisa – Daam
-// Terai system: Bigha – Kattha – Dhur
-
 export const SQM_PER_SQFT = 0.09290304;
 
+const unit = (key, label, labelNe, sqft) => ({ key, label, labelNe, sqft, sqm: sqft * SQM_PER_SQFT });
+
 export const HILL_UNITS = [
-  { key: "ropani", label: "Ropani", sqm: 508.737 },
-  { key: "aana", label: "Aana", sqm: 31.796 },
-  { key: "paisa", label: "Paisa", sqm: 7.949 },
-  { key: "daam", label: "Daam", sqm: 1.987 },
+  unit("ropani", "Ropani", "रोपनी", 5476),
+  unit("aana", "Aana", "आना", 342.25),
+  unit("paisa", "Paisa", "पैसा", 85.5625),
+  unit("daam", "Daam", "दाम", 21.390625),
 ];
 
 export const TERAI_UNITS = [
-  { key: "bigha", label: "Bigha", sqm: 6772.632 },
-  { key: "kattha", label: "Kattha", sqm: 338.632 },
-  { key: "dhur", label: "Dhur", sqm: 16.932 },
+  unit("bigha", "Bigha", "बिघा", 72900),
+  unit("kattha", "Kattha", "कठ्ठा", 3645),
+  unit("dhur", "Dhur", "धुर", 182.25),
 ];

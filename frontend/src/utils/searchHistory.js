@@ -1,6 +1,3 @@
-// Places the user picked in the map search, newest first, kept in the browser.
-// Shown as suggestions in the search box on the plot selection (map) page.
-
 const STORAGE_KEY = "bhumi.searchHistory.v1";
 const MAX_ITEMS = 6;
 

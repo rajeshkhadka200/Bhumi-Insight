@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import L from "leaflet";
 import { GeoJSON, MapContainer, Pane, Polygon, TileLayer } from "react-leaflet";
 import { MAX_ZOOM } from "@/content/mapConfig";
+import { useT } from "@/i18n/language";
+import { useCompactCredits } from "@/components/map/useCompactCredits";
 
 const THUMB_PX = 36; // keep in sync with .compare-slider in globals.css
 
@@ -29,7 +31,9 @@ const riverStyle = (feature) =>
  * satellite picture of the same place. The plot outline is on both.
  */
 export default function RiverCompare({ points, river, focus }) {
+  const { t } = useT();
   const [map, setMap] = useState(null);
+  useCompactCredits(map);
   const [position, setPosition] = useState(0.5);
   const riverData = useMemo(() => ({ type: "FeatureCollection", features: river }), [river]);
   const bounds = useMemo(() => {
@@ -71,7 +75,7 @@ export default function RiverCompare({ points, river, focus }) {
 
   return (
     <div className="relative isolate h-full w-full select-none">
-      <MapContainer ref={setMap} bounds={bounds} maxZoom={MAX_ZOOM} zoomControl={false} scrollWheelZoom={false} className="h-full w-full bg-[#e9e6de]">
+      <MapContainer ref={setMap} bounds={bounds} maxZoom={MAX_ZOOM} zoomControl={false} scrollWheelZoom={false} className="compact-credits h-full w-full bg-muted">
         <TileLayer url={MAP_TILES.url} maxNativeZoom={MAP_TILES.maxNativeZoom} maxZoom={MAX_ZOOM} attribution={MAP_TILES.attribution} />
         {/* River sits between the street map and the satellite layer, so it shows on the map side only. */}
         <Pane name="river" style={{ zIndex: 420 }}>
@@ -87,7 +91,7 @@ export default function RiverCompare({ points, river, focus }) {
           />
         </Pane>
         <Pane name="plot" style={{ zIndex: 500 }}>
-          <Polygon positions={points} pathOptions={{ color: "#12241b", weight: 5, opacity: 0.55, fill: false }} interactive={false} />
+          <Polygon positions={points} pathOptions={{ color: "#171717", weight: 5, opacity: 0.55, fill: false }} interactive={false} />
           <Polygon positions={points} pathOptions={{ color: "#ffffff", weight: 2.5, fill: false }} interactive={false} />
         </Pane>
       </MapContainer>
@@ -100,14 +104,14 @@ export default function RiverCompare({ points, river, focus }) {
         step={0.001}
         value={position}
         onChange={(e) => setPosition(Number(e.target.value))}
-        aria-label="Drag to compare the river map with the satellite picture"
+        aria-label={t("river.slider")}
         className="compare-slider absolute inset-x-0 top-1/2 z-[1000] h-9 w-full -translate-y-1/2"
       />
-      <span className="pointer-events-none absolute left-3 top-3 z-[1000] rounded-md bg-black/60 px-2 py-1 text-xs font-medium text-white">
-        River map
+      <span className="pointer-events-none absolute left-3 top-3 z-[1000] rounded-md bg-neutral-900/75 px-2 py-1 text-xs font-medium text-white backdrop-blur">
+        {t("river.mapSide")}
       </span>
-      <span className="pointer-events-none absolute right-3 top-3 z-[1000] rounded-md bg-black/60 px-2 py-1 text-xs font-medium text-white">
-        Satellite today
+      <span className="pointer-events-none absolute right-3 top-3 z-[1000] rounded-md bg-neutral-900/75 px-2 py-1 text-xs font-medium text-white backdrop-blur">
+        {t("river.satelliteSide")}
       </span>
     </div>
   );

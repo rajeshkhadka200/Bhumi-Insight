@@ -1,367 +1,460 @@
-// Builds the "Export Insights" PDF for one plot, entirely in the browser.
+ // The one-page land report (PDF), in Nepali.
 //
-// Everything in the report comes from the plot's stored analysis results
-// (plot.analysis, filled by the API). Charts are drawn as PDF shapes.
-// Suggestions and the conclusion are fixed rules applied to those results:
-// no text is generated or guessed.
+//   ┌ BHUMI INSIGHT ───────────────┐
+//   │ Basic details: location,     │
+//   │ latitude/longitude, elevation│
+//   │ Conclusion: river yes/no,    │
+//   │ its path, possible risks     │
+//   └──────────────────────────────┘
+//
+// Content comes from POST /api/report: every fact and number is measured by the server;
+// Gemini only words the conclusion, path and risks (the server checks its numbers). The
+// YES/NO verdict is printed from the facts, never from the model.
+//
+// The page is drawn on a canvas, which uses the browser's own text engine, so Nepali
+// letters join correctly (jsPDF's text can't shape Devanagari), then placed in an A4 PDF.
 
 import { jsPDF } from "jspdf";
-import { formatArea, formatSqft, formatLength, formatNumber, formatUnitsShort, toHillUnits } from "./format";
-import { ANALYSIS_SECTIONS, isCurrentResult } from "@/content/analysisSections";
+import { formatsFor, formatLatLng } from "./format";
 
-// Only results from checks the app still runs. Plots saved earlier can still hold
-// results from removed checks (Land price, Demographics, Disaster risk); those are left out.
-const CURRENT = new Set(ANALYSIS_SECTIONS.map((s) => s.id));
-const currentResults = (analysis) =>
-  Object.fromEntries(Object.entries(analysis || {}).filter(([id, r]) => CURRENT.has(id) && isCurrentResult(id, r)));
+const ne = formatsFor("ne");
 
-const PAGE_W = 595.28;
+const PAGE_W = 595.28; // A4 in points
 const PAGE_H = 841.89;
-const M = 40; // margin
-const CONTENT_W = PAGE_W - 2 * M;
+const SCALE = 3; // canvas pixels per point (≈ 216 dpi)
+const M = 36; // margin
+const W = PAGE_W - 2 * M;
+
 const C = {
-  forest950: "#12241b", forest900: "#1a3326", forest800: "#234332", forest700: "#2e5841", forest600: "#3b6f52", forest100: "#e3ede6", forest50: "#f1f6f2",
-  earth600: "#8a6a4f", earth100: "#f1e9e0", charcoal900: "#1d211f", charcoal700: "#3a403c", charcoal500: "#6b726d", charcoal400: "#8f958f",
-  line: "#e5e2da", paper: "#f6f5f1", red700: "#b91c1c", red50: "#fef2f2", amber700: "#b45309", amber50: "#fffbeb",
+  brand950: "#14281f", brand800: "#1f4536", brand700: "#285a48", brand50: "#eef5f1",
+  green700: "#15803d", green50: "#effaf3",
+  charcoal900: "#1d211f", charcoal700: "#363b38", charcoal500: "#666d68", charcoal400: "#8c928d",
+  line: "#e3e6e3", paper: "#f7f9f7", river: "#2f7fd1",
+  red700: "#b91c1c", red50: "#fdeeee", sky800: "#075985", sky50: "#eef7fc",
 };
-const LEVEL = {
-  warning: { label: "Serious concern", color: C.red700, bg: C.red50 },
-  caution: { label: "Check this", color: C.amber700, bg: C.amber50 },
-  info: { label: "Information", color: C.charcoal700, bg: C.paper },
-  good: { label: "Reassuring", color: C.forest700, bg: C.forest50 },
+// Annapurna SIL: the classic Nepali print style (like government notices), with matching Nepali digits.
+const FONT = '"Annapurna SIL", "Poppins", serif';
+const LOGO_FONT = '"Poppins", sans-serif';
+
+const VERDICT = {
+  buried: { text: "खोला छ — जमिनमुनि पुरिएको", fg: C.red700, bg: C.red50 },
+  visible: { text: "खोला छ — देखिने गरी बग्छ", fg: C.sky800, bg: C.sky50 },
+  none: { text: "खोला छैन", fg: C.green700, bg: C.green50 },
 };
-const ORDER = { warning: 0, caution: 1, info: 2, good: 3 };
-const SCOPE = { parcel: "This land", locality: "Neighbourhood", region: "Wider area" };
-const BASIS = { measured: "Measured", official: "Official record", verified: "Verified", reported: "Reported", asking_price: "Asking price", estimate: "Estimate", unverified: "Unverified" };
 
-// The PDF's built-in font covers Latin text only; drop other scripts (e.g. Devanagari) and unsupported symbols.
-const clean = (s) =>
-  String(s ?? "")
-    .replace(/≈/g, "~")
-    .replace(/[^\x20-\x7E\u00A0-\u00FF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026]/g, "")
-    .replace(/\(\s*\)/g, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
+/* ---------- Drawing helpers (all sizes in points) ---------- */
 
-/* ---------- small layout engine ---------- */
-
-function makeDoc(title) {
-  const doc = new jsPDF({ unit: "pt", format: "a4" });
-  doc.setProperties({ title, creator: "BHUMI-insights" });
-  const ctx = { doc, y: M };
-
-  ctx.color = (hex, kind = "text") => {
-    const n = parseInt(hex.slice(1), 16);
-    const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-    if (kind === "fill") doc.setFillColor(...rgb);
-    else if (kind === "draw") doc.setDrawColor(...rgb);
-    else doc.setTextColor(...rgb);
-  };
-  ctx.font = (size, style = "normal", color = C.charcoal900) => {
-    doc.setFont("helvetica", style);
-    doc.setFontSize(size);
-    ctx.color(color);
-  };
-  ctx.space = (h) => {
-    if (ctx.y + h > PAGE_H - M - 20) {
-      doc.addPage();
-      ctx.y = M;
-      return true;
-    }
-    return false;
-  };
-  ctx.text = (str, { size = 10, style = "normal", color = C.charcoal700, width = CONTENT_W, x = M, gap = 4, lineH = 1.35 } = {}) => {
-    ctx.font(size, style, color);
-    const lines = doc.splitTextToSize(clean(str), width);
-    const h = lines.length * size * lineH;
-    ctx.space(h);
-    doc.text(lines, x, ctx.y + size, { lineHeightFactor: lineH });
-    ctx.y += h + gap;
-  };
-  ctx.heading = (str, sub) => {
-    ctx.space(60);
-    ctx.y += 8;
-    ctx.color(C.forest600, "fill");
-    doc.rect(M, ctx.y + 2, 3, 15, "F");
-    ctx.font(14, "bold", C.charcoal900);
-    doc.text(clean(str), M + 10, ctx.y + 14);
-    ctx.y += 22;
-    if (sub) ctx.text(sub, { size: 9, color: C.charcoal500, gap: 8 });
-    else ctx.y += 4;
-  };
-  return ctx;
+function font(ctx, size, weight = 400) {
+  ctx.font = `${weight >= 600 ? 700 : 400} ${size}px ${FONT}`;
 }
 
-function footer(ctx, generated) {
-  const { doc } = ctx;
-  const pages = doc.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) {
-    doc.setPage(i);
-    ctx.color(C.line, "draw");
-    doc.setLineWidth(0.5);
-    doc.line(M, PAGE_H - 30, PAGE_W - M, PAGE_H - 30);
-    ctx.font(7.5, "normal", C.charcoal400);
-    doc.text(`BHUMI-insights land report · ${generated} · Based on public data; not a legal survey or a valuation.`, M, PAGE_H - 18);
-    doc.text(`Page ${i} of ${pages}`, PAGE_W - M, PAGE_H - 18, { align: "right" });
+/** Splits text into lines that fit `width`. */
+function wrap(ctx, text, width) {
+  const lines = [];
+  for (const para of String(text || "").split("\n")) {
+    let line = "";
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(next).width > width) {
+        lines.push(line);
+        line = word;
+      } else line = next;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+/** Draws wrapped text (when `draw`) and returns its height. */
+function paragraph(ctx, text, x, y, width, { size, weight = 400, color = C.charcoal700, lead = 1.55, draw = true }) {
+  font(ctx, size, weight);
+  const lines = wrap(ctx, text, width);
+  if (draw) {
+    ctx.fillStyle = color;
+    ctx.textBaseline = "top";
+    lines.forEach((l, i) => ctx.fillText(l, x, y + i * size * lead));
+  }
+  return lines.length * size * lead;
+}
+
+function box(ctx, x, y, w, h, r, fill, stroke) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
   }
 }
 
-/* ---------- data helpers ---------- */
+/* ---------- River diagram ---------- */
 
-function plotName(plot) {
-  const l = plot.location;
-  const place = clean(l?.locality || l?.road || l?.municipality);
-  return place ? `Plot in ${place}` : "Your plot";
+function lineParts(geojson) {
+  if (!geojson) return [];
+  if (geojson.type === "LineString") return [geojson.coordinates];
+  if (geojson.type === "MultiLineString") return geojson.coordinates;
+  if (geojson.type === "GeometryCollection") return geojson.geometries.flatMap(lineParts);
+  return [];
 }
 
-function allFindings(analysis) {
-  const out = [];
-  const seen = new Set();
-  for (const [section, r] of Object.entries(analysis)) {
-    for (const f of r?.findings || []) {
-      const key = f.title;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({ ...f, section });
-    }
+/** The land, the 500 m zone and the river, north up. */
+function drawDiagram(ctx, x, y, size, points, river) {
+  box(ctx, x, y, size, size, 8, C.paper, C.line);
+  const zone = river.drawing.zone.coordinates[0];
+  const lat0 = zone.reduce((s, c) => s + c[1], 0) / zone.length;
+  const k = Math.cos((lat0 * Math.PI) / 180);
+  const xs = zone.map((c) => c[0] * k);
+  const ys = zone.map((c) => c[1]);
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const s = (size - 28) / Math.max(maxX - minX, maxY - minY);
+  const cx = x + size / 2 - ((minX + maxX) / 2) * s;
+  const cy = y + size / 2 + ((minY + maxY) / 2) * s;
+  const P = ([lng, lat]) => [cx + lng * k * s, cy - lat * s];
+  const path = (coords, close) => {
+    ctx.beginPath();
+    coords.forEach((c, i) => (i ? ctx.lineTo(...P(c)) : ctx.moveTo(...P(c))));
+    if (close) ctx.closePath();
+  };
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, size, size, 8);
+  ctx.clip();
+  path(zone, true);
+  ctx.fillStyle = "rgba(40,90,72,0.07)";
+  ctx.fill();
+  ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = C.brand700;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.lineCap = "round";
+  ctx.strokeStyle = C.river;
+  for (const l of lineParts(river.drawing.open)) {
+    path(l);
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
   }
-  return out.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
+  ctx.setLineDash([0.1, 4.2]);
+  for (const l of lineParts(river.drawing.hidden)) {
+    path(l);
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  path(points.map(([lat, lng]) => [lng, lat]), true);
+  ctx.fillStyle = "rgba(20,40,31,0.45)";
+  ctx.fill();
+  ctx.strokeStyle = C.brand950;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  // A small plot is a dot at this scale: ring it so it's easy to find.
+  const corners = points.map(([lat, lng]) => P([lng, lat]));
+  const px = corners.map((c) => c[0]);
+  const py = corners.map((c) => c[1]);
+  const span = Math.max(Math.max(...px) - Math.min(...px), Math.max(...py) - Math.min(...py));
+  if (span < 14) {
+    ctx.beginPath();
+    ctx.arc((Math.max(...px) + Math.min(...px)) / 2, (Math.max(...py) + Math.min(...py)) / 2, span / 2 + 7, 0, Math.PI * 2);
+    ctx.strokeStyle = C.red700;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  if (!lineParts(river.drawing.open).length && !lineParts(river.drawing.hidden).length) {
+    font(ctx, 8.5);
+    const note = "५०० मिटरभित्र खोला छैन";
+    const nw = ctx.measureText(note).width + 14;
+    box(ctx, x + size / 2 - nw / 2, y + size - 30, nw, 17, 8.5, "#fff", C.line);
+    ctx.fillStyle = C.charcoal500;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(note, x + size / 2, y + size - 21);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+  }
+
+  // North marker
+  font(ctx, 8, 600);
+  ctx.fillStyle = C.charcoal700;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillText("उ", x + size - 13, y + 6);
+  ctx.beginPath();
+  ctx.moveTo(x + size - 13, y + 18);
+  ctx.lineTo(x + size - 16.5, y + 25);
+  ctx.lineTo(x + size - 9.5, y + 25);
+  ctx.closePath();
+  ctx.fill();
+  ctx.textAlign = "left";
 }
 
-/* ---------- suggestions and conclusion (rules on measured data) ---------- */
-
-function buildSuggestions(analysis) {
-  const s = [];
-  const river = analysis.river?.data;
-  if (river?.status === "buried")
-    s.push("The river is mapped as running covered (in a culvert) under this land. Get a soil test and ask the municipality where the culvert runs and whether building over it is allowed, before paying anything.");
-  else if (river?.status === "visible")
-    s.push("An open river runs through this land. Ask the municipality about the no-build setback along it before paying anything.");
-
-  s.push("Before any payment, verify the ownership certificate (lalpurja), the plot's boundary on the cadastral map and any loans on it at the Land Revenue and Survey offices.");
-  return s;
+function legend(ctx, x, y, width) {
+  const items = [
+    [(lx, ly) => { ctx.strokeStyle = C.river; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 14, ly); ctx.stroke(); }, "खुला खोला"],
+    [(lx, ly) => { ctx.setLineDash([0.1, 3.5]); ctx.lineCap = "round"; ctx.strokeStyle = C.river; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 14, ly); ctx.stroke(); ctx.setLineDash([]); }, "पुरिएको खोला"],
+    [(lx, ly) => { ctx.fillStyle = "rgba(20,40,31,0.55)"; ctx.fillRect(lx + 4, ly - 3, 6, 6); ctx.beginPath(); ctx.arc(lx + 7, ly, 6, 0, Math.PI * 2); ctx.strokeStyle = C.red700; ctx.lineWidth = 1.2; ctx.stroke(); }, "तपाईंको जग्गा"],
+    [(lx, ly) => { ctx.setLineDash([3, 2]); ctx.strokeStyle = C.brand700; ctx.lineWidth = 1; ctx.strokeRect(lx + 1, ly - 4, 12, 8); ctx.setLineDash([]); }, "५०० मिटर घेरा"],
+  ];
+  items.forEach(([mark, label], i) => {
+    const lx = x + (i % 2) * (width / 2);
+    const ly = y + Math.floor(i / 2) * 14;
+    mark(lx, ly);
+    font(ctx, 8);
+    ctx.fillStyle = C.charcoal500;
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, lx + 19, ly);
+  });
+  ctx.textBaseline = "top";
+  return 28;
 }
 
-function buildConclusion(findings, plot) {
-  const warnings = findings.filter((f) => f.level === "warning");
-  const cautions = findings.filter((f) => f.level === "caution");
-  const name = plotName(plot);
-  let lead;
-  if (warnings.length)
-    lead = `The data shows ${warnings.length} serious concern${warnings.length > 1 ? "s" : ""} for ${name} (${warnings.map((w) => clean(w.title)).join("; ")}). Resolve ${warnings.length > 1 ? "them" : "it"} with the municipality or an engineer before paying any advance.`;
-  else if (cautions.length)
-    lead = `No serious red flags were found for ${name}, but ${cautions.length} point${cautions.length > 1 ? "s need" : " needs"} checking on site: ${cautions.map((c) => clean(c.title).toLowerCase()).join("; ")}.`;
-  else lead = `No concerns were found for ${name} in the data we checked.`;
-  return `${lead} This report combines satellite imagery, elevation, government records, the 2021 census and OpenStreetMap. It describes evidence, not certainty: it is not a legal survey, a title search or a price valuation.`;
+/* ---------- Page ---------- */
+
+const GAP = 16; // space between sections
+
+/** Section title: a short green bar and bold text. Returns its height. */
+function heading(ctx, text, y, draw) {
+  if (draw) {
+    ctx.fillStyle = C.brand700;
+    ctx.fillRect(M, y - 0.5, 3, 13);
+    font(ctx, 13.5, 700);
+    ctx.fillStyle = C.charcoal900;
+    ctx.textBaseline = "top";
+    ctx.fillText(text, M + 10, y);
+  }
+  return 24;
 }
 
-/* ---------- drawing pieces ---------- */
+/** Four small figure cards, 2 × 2. Returns their height. */
+function figureCards(ctx, figures, x, y, width, draw) {
+  const fw = (width - 8) / 2;
+  if (draw) {
+    figures.forEach(([label, value], i) => {
+      const fx = x + (i % 2) * (fw + 8);
+      const fy = y + Math.floor(i / 2) * 42;
+      box(ctx, fx, fy, fw, 36, 8, "#fff", C.line);
+      font(ctx, 8.5);
+      ctx.fillStyle = C.charcoal500;
+      ctx.textBaseline = "top";
+      ctx.fillText(label, fx + 10, fy + 5);
+      font(ctx, 11, 700);
+      ctx.fillStyle = C.charcoal900;
+      ctx.fillText(value, fx + 10, fy + 18);
+    });
+  }
+  return 42 * Math.ceil(figures.length / 2) - 6;
+}
 
-function drawKeyValues(ctx, rows, x, width) {
-  const { doc } = ctx;
-  let y = ctx.y;
-  for (const [k, v] of rows) {
-    ctx.font(8.5, "normal", C.charcoal500);
-    doc.text(clean(k), x, y + 9);
-    ctx.font(9.5, "bold", C.charcoal900);
-    const lines = doc.splitTextToSize(clean(v), width - 130);
-    doc.text(lines, x + 128, y + 9, { lineHeightFactor: 1.3 });
-    y += Math.max(18, lines.length * 12.5 + 5);
-    ctx.color(C.line, "draw");
-    doc.setLineWidth(0.4);
-    doc.line(x, y - 4, x + width, y - 4);
+/** "Path" text and figures. With a river on the land they come from the facts and Gemini;
+ *  without one they describe the nearest river, built from the facts only. */
+function pathContent(river, text) {
+  const on = river.on_land;
+  if (on) {
+    return {
+      text: text.path,
+      figures: [
+        ["जग्गाभित्र लम्बाइ", ne.formatLength(on.length_m)],
+        ["पस्ने दिशा", on.enters.ne],
+        ["निस्कने दिशा", on.leaves.ne],
+        ["अनुमानित क्षेत्रफल*", `${ne.formatNumber(on.corridor_area_sqm)} वर्ग मि (${ne.formatDigits(Math.round(on.corridor_share_pct * 10) / 10)}%)`],
+      ],
+    };
+  }
+  const near = river.nearby;
+  const nearest = river.nearest_m;
+  const dir = river.nearest_direction?.ne;
+  let sentence = near
+    ? `जग्गा वरिपरि ५०० मिटरभित्र करिब ${ne.formatNumber(near.length_m)} मिटर खोला ${near.comes_from.ne} दिशाबाट ${near.goes_towards.ne} दिशातर्फ बग्छ, तर त्यो यो जग्गाभित्र पस्दैन।`
+    : "जग्गा वरिपरि ५०० मिटरभित्र खोलाको कुनै भाग नक्सामा छैन।";
+  if (nearest != null && dir) sentence += ` सबैभन्दा नजिकको खोला जग्गाबाट करिब ${ne.formatNumber(nearest)} मिटर ${dir} दिशामा छ।`;
+  return {
+    text: sentence,
+    figures: [
+      ["जग्गाभित्र खोला", "छैन"],
+      ["सबैभन्दा नजिकको खोला", nearest != null ? `${ne.formatNumber(nearest)} मिटर` : "भेटिएन"],
+      ["नजिकको खोलाको दिशा", dir || "—"],
+      ["५०० मिटरभित्र खोला", near ? `${ne.formatNumber(near.length_m)} मिटर` : "छैन"],
+    ],
+  };
+}
+
+/** Lays out the page (painting it when `draw`) and returns where the content ends. `body` = paragraph text size.
+ *  Every case (buried, visible, none) has the same five parts in the same order. */
+function layout(ctx, report, plot, body, draw) {
+  const { basic, river, text } = report;
+  let y = M;
+
+  // 1. Header
+  if (draw) {
+    const band = ctx.createLinearGradient(M, 0, M + W, 0);
+    band.addColorStop(0, C.brand950);
+    band.addColorStop(1, C.brand700);
+    box(ctx, M, y, W, 64, 12, band);
+    ctx.font = `700 22px ${LOGO_FONT}`;
+    ctx.fillStyle = "#fff";
+    ctx.textBaseline = "top";
+    ctx.fillText("BHUMI INSIGHT", M + 20, y + 12);
+    font(ctx, 10.5);
+    ctx.fillStyle = "rgba(255,255,255,0.82)";
+    ctx.fillText("जग्गाको ऐतिहासिक खोला रिपोर्ट", M + 20, y + 41);
+    ctx.textAlign = "right";
+    ctx.fillText(`मिति: ${ne.formatDate(new Date().toISOString()).replace(/, [०-९]{2}:[०-९]{2}$/, "")}`, M + W - 20, y + 41);
+    ctx.textAlign = "left";
+  }
+  y += 64 + GAP + 4;
+
+  // 2. Basic details
+  y += heading(ctx, "आधारभूत विवरण", y, draw);
+  const elevation =
+    `${ne.formatNumber(basic.elevation_m)} मिटर (समुद्र सतहदेखि)` +
+    (basic.elevation_max_m - basic.elevation_min_m >= 1
+      ? ` · जग्गाभरि ${ne.formatNumber(basic.elevation_min_m)}–${ne.formatNumber(basic.elevation_max_m)} मिटर`
+      : "");
+  const rows = [
+    ["स्थान", basic.location || "ठेगाना भेटिएन"],
+    ["अक्षांश, देशान्तर", formatLatLng([basic.latitude, basic.longitude], 6)],
+    ["उचाइ", elevation],
+  ];
+  const pad = 14;
+  const labelW = 104;
+  const valueW = W - 2 * pad - labelW;
+  const rowH = rows.map(([, v]) => Math.max(paragraph(ctx, v, 0, 0, valueW, { size: 10.5, lead: 1.5, draw: false }), 16));
+  const cardH = pad * 2 + rowH.reduce((a, b) => a + b, 0) + 8 * (rows.length - 1);
+  if (draw) box(ctx, M, y, W, cardH, 10, C.paper, C.line);
+  let ry = y + pad;
+  rows.forEach(([label, value], i) => {
+    if (draw) {
+      font(ctx, 10);
+      ctx.fillStyle = C.charcoal500;
+      ctx.textBaseline = "top";
+      ctx.fillText(label, M + pad, ry + 1);
+      paragraph(ctx, value, M + pad + labelW, ry, valueW, { size: 10.5, lead: 1.5, color: C.charcoal900 });
+      if (i < rows.length - 1) {
+        ctx.strokeStyle = C.line;
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        ctx.moveTo(M + pad, ry + rowH[i] + 4);
+        ctx.lineTo(M + W - pad, ry + rowH[i] + 4);
+        ctx.stroke();
+      }
+    }
+    ry += rowH[i] + 8;
+  });
+  y += cardH + GAP;
+
+  // 3. Conclusion: the verdict comes from the facts, the paragraph from Gemini (or the fixed wording).
+  y += heading(ctx, "निष्कर्ष", y, draw);
+  const verdict = VERDICT[river.status] || VERDICT.none;
+  font(ctx, 13, 700);
+  if (draw) {
+    box(ctx, M, y, ctx.measureText(verdict.text).width + 30, 28, 14, verdict.bg);
+    ctx.fillStyle = verdict.fg;
+    ctx.textBaseline = "middle";
+    ctx.fillText(verdict.text, M + 15, y + 15);
+    ctx.textBaseline = "top";
+  }
+  y += 38;
+  y += paragraph(ctx, text.conclusion, M, y, W, { size: body, draw }) + GAP;
+
+  // 4. River path: text and figures on the left, the diagram on the right.
+  y += heading(ctx, "खोलाको बाटो", y, draw);
+  const D = 164;
+  const tw = W - D - 20;
+  const path = pathContent(river, text);
+  let ly = y + paragraph(ctx, path.text, M, y, tw, { size: body, draw }) + 10;
+  ly += figureCards(ctx, path.figures, M, ly, tw, draw);
+  if (draw) drawDiagram(ctx, M + W - D, y, D, plot.points, river);
+  const ry2 = y + D + 10 + (draw ? legend(ctx, M + W - D + 2, y + D + 12, D) : 28);
+  y = Math.max(ly, ry2) + GAP;
+
+  // 5. Possible risks (with a river), or a positive note (without one).
+  y += heading(ctx, "सम्भावित जोखिमहरू", y, draw);
+  const risks = river.status !== "none" && text.risks?.length ? text.risks : null;
+  const items = risks || ["नक्सामा रहेको खोलाको कारणले यस जग्गामा थप जोखिम देखिँदैन।"];
+  for (const item of items) {
+    if (draw) {
+      ctx.fillStyle = risks ? C.red700 : C.green700;
+      ctx.beginPath();
+      ctx.arc(M + 4, y + body * 0.36, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    y += paragraph(ctx, item, M + 14, y, W - 14, { size: body, draw }) + 3;
   }
   return y;
 }
 
-function drawOutline(ctx, plot, x, y, size) {
-  const { doc } = ctx;
-  const pts = plot.points;
-  const lat0 = plot.geometry.centroid[0];
-  const k = Math.cos((lat0 * Math.PI) / 180);
-  const xy = pts.map(([lat, lng]) => [lng * k, -lat]);
-  const xs = xy.map((p) => p[0]);
-  const ys = xy.map((p) => p[1]);
-  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) || 1;
-  const scale = (size - 40) / span;
-  const ox = x + (size - (Math.max(...xs) - Math.min(...xs)) * scale) / 2;
-  const oy = y + (size - (Math.max(...ys) - Math.min(...ys)) * scale) / 2;
-  const P = xy.map(([px, py]) => [ox + (px - Math.min(...xs)) * scale, oy + (py - Math.min(...ys)) * scale]);
-  ctx.color(C.paper, "fill");
-  ctx.color(C.line, "draw");
-  doc.roundedRect(x, y, size, size, 8, 8, "FD");
-  ctx.color(C.forest100, "fill");
-  ctx.color(C.forest700, "draw");
-  doc.setLineWidth(1.5);
-  const lines = P.slice(1).map((p, i) => [p[0] - P[i][0], p[1] - P[i][1]]);
-  doc.lines(lines, P[0][0], P[0][1], [1, 1], "FD", true);
-  ctx.font(7, "normal", C.charcoal500);
-  (plot.geometry.sides || []).forEach((len, i) => {
-    const a = P[i];
-    const b = P[(i + 1) % P.length];
-    doc.text(`${Math.round(len)} m`, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 3, { align: "center" });
-  });
-  ctx.font(7, "normal", C.charcoal400);
-  doc.text("Outline as drawn (north up)", x + size / 2, y + size - 6, { align: "center" });
+/** Sources and notes at the foot of the page; returns their height. */
+function footer(ctx, report, draw) {
+  const notes = [
+    report.river.on_land
+      ? "* अनुमानित क्षेत्रफल: नक्साको खोलाको रेखाको दुवैतर्फ ५ मिटरको पट्टी मानेर गणना गरिएको; खोलाको वास्तविक चौडाइ नक्सामा छैन।"
+      : null,
+    "स्रोत: खोलाको रेखा — OpenStreetMap (स्वयंसेवकले बनाएको, नापी होइन) · उचाइ — Copernicus DEM GLO-30 · ठेगाना — OpenStreetMap Nominatim।",
+    report.text.model
+      ? `निष्कर्षको भाषा Google Gemini (${report.text.model}) ले लेखेको हो; सबै तथ्य र अंक BHUMI-insights ले गणना गरेका हुन्।`
+      : "सबै तथ्य र अंक BHUMI-insights ले नक्सा र तथ्याङ्कबाट गणना गरेका हुन्।",
+    "यो रिपोर्ट जानकारीका लागि मात्र हो, कानुनी नापी वा प्रमाण होइन। किनबेचअघि नापी कार्यालय र स्थानीय निकायसँग जाँच गर्नुहोस्।",
+  ].filter(Boolean);
+  const heights = notes.map((n) => paragraph(ctx, n, 0, 0, W, { size: 8, lead: 1.45, draw: false }) + 2);
+  const total = heights.reduce((a, b) => a + b, 0);
+  if (draw) {
+    let y = PAGE_H - M - total;
+    ctx.strokeStyle = C.line;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(M, y - 8);
+    ctx.lineTo(M + W, y - 8);
+    ctx.stroke();
+    notes.forEach((n, i) => {
+      paragraph(ctx, n, M, y, W, { size: 8, lead: 1.45, color: C.charcoal500 });
+      y += heights[i];
+    });
+  }
+  return total + 18;
 }
 
-export async function buildReport(plot, onProgress = () => {}) {
-  const a = currentResults(plot.analysis);
-  const g = plot.geometry;
-  const loc = plot.location || {};
-  const generated = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-  const title = `${plotName(plot)} — Land insights report`;
-  const ctx = makeDoc(title);
-  const { doc } = ctx;
+/** Builds the one-page PDF from the plot and its /api/report data. */
+export async function buildReport(plot, report) {
+  await Promise.all(
+    [
+      document.fonts.load('400 12px "Annapurna SIL"', "नेपाली ०१२ Abc"),
+      document.fonts.load('700 12px "Annapurna SIL"', "नेपाली ०१२ Abc"),
+      document.fonts.load("700 22px Poppins", "BHUMI INSIGHT"),
+    ],
+  ).catch(() => {});
 
-  // 1. Cover band + plot details
-  onProgress("Writing plot details…");
-  ctx.color(C.forest900, "fill");
-  doc.rect(0, 0, PAGE_W, 150, "F");
-  ctx.color(C.forest700, "fill");
-  doc.circle(PAGE_W - 40, 10, 90, "F");
-  ctx.font(8, "bold", "#b9cdbf");
-  doc.text("BHUMI-INSIGHTS  ·  LAND INSIGHTS REPORT", M, 44);
-  ctx.font(24, "bold", "#ffffff");
-  doc.text(clean(plotName(plot)), M, 76);
-  ctx.font(9, "normal", "#d7e3da");
-  doc.text(doc.splitTextToSize(clean(loc.label || "Kathmandu Valley, Nepal"), CONTENT_W - 60).slice(0, 2), M, 96);
-  doc.text(`Generated ${generated}  ·  Plot selected ${new Date(plot.createdAt).toLocaleDateString("en-GB")}`, M, 128);
-  ctx.y = 172;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(PAGE_W * SCALE);
+  canvas.height = Math.round(PAGE_H * SCALE);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(SCALE, SCALE);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
 
-  const elev = a.elevation?.data;
-  const nearby = a.nearby?.data;
-  const ring = nearby?.ring_road;
-  const hospital = nearby?.hospitals?.[0];
-  const school = nearby?.schools?.[0];
-  const river = a.river?.data;
-  const RIVER_TEXT = { buried: "YES, the river is invisible, and buried under land", visible: "YES, the river is visible, not buried under land", none: "NO" };
-  const [lat, lng] = g.centroid;
-  const rows = [
-    ["Location", [loc.municipality, loc.district && `${loc.district} District`].filter(Boolean).join(", ") || "Kathmandu Valley"],
-    ["Centre point", `${lat.toFixed(6)}, ${lng.toFixed(6)}`],
-    ["Area", `${formatUnitsShort(toHillUnits(g.areaSqm))}  ·  ${formatArea(g.areaSqm)}  ·  ${formatSqft(g.areaSqm)}`],
-    ["Boundary length", `${formatLength(g.perimeterM)} (${g.cornerCount} sides)`],
-    ["Elevation", elev ? `${formatNumber(elev.mean_m)} m above sea level` : "Not available"],
-    ["Ring Road", !ring ? "Not available" : `${ring.position === "inside" ? "Inside" : "Outside"} the Ring Road, ${formatNumber(ring.distance_m)} m from it`],
-    ["Nearest hospital", !nearby ? "Not available" : hospital ? `${clean(hospital.name)} — ${formatNumber(hospital.distance_m)} m` : `None within ${nearby.radius_m} m`],
-    ["Nearest school / college", !nearby ? "Not available" : school ? `${clean(school.name)} — ${formatNumber(school.distance_m)} m` : `None within ${nearby.radius_m} m`],
-    ["River under the land", river?.status ? RIVER_TEXT[river.status] : "Not available"],
-  ];
-  const tableW = CONTENT_W - 190;
-  const startY = ctx.y;
-  const endY = drawKeyValues(ctx, rows, M, tableW);
-  drawOutline(ctx, plot, M + tableW + 20, startY, 170);
-  ctx.y = Math.max(endY, startY + 180) + 6;
+  // Strictly one page: shrink the paragraph text until everything fits above the footer.
+  const room = PAGE_H - M - footer(ctx, report, false);
+  let body = 11.5;
+  while (body > 8.5 && layout(ctx, report, plot, body, false) > room) body -= 0.25;
+  layout(ctx, report, plot, body, true);
+  footer(ctx, report, true);
 
-  // Summary tiles
-  const findings = allFindings(a);
-  const counts = ["warning", "caution", "good"].map((l) => [l, findings.filter((f) => f.level === l).length]);
-  const tileW = (CONTENT_W - 20) / 3;
-  counts.forEach(([l, n], i) => {
-    const x = M + i * (tileW + 10);
-    ctx.color(LEVEL[l].bg, "fill");
-    doc.roundedRect(x, ctx.y, tileW, 50, 6, 6, "F");
-    ctx.font(20, "bold", LEVEL[l].color);
-    doc.text(String(n), x + 12, ctx.y + 28);
-    ctx.font(8.5, "normal", C.charcoal700);
-    doc.text(l === "warning" ? "serious concerns" : l === "caution" ? "points to check" : "reassuring results", x + 12, ctx.y + 42);
-  });
-  ctx.y += 64;
-
-  // Most important findings, so page 1 works as a one-page summary.
-  const top = findings.filter((f) => f.level !== "info").slice(0, 5);
-  if (top.length) {
-    ctx.font(11, "bold", C.charcoal900);
-    doc.text("At a glance", M, ctx.y + 10);
-    ctx.y += 20;
-    for (const f of top) {
-      const L = LEVEL[f.level];
-      ctx.font(9, "normal");
-      const lines = doc.splitTextToSize(clean(f.title), CONTENT_W - 20);
-      if (ctx.y + lines.length * 12 + 8 > PAGE_H - M - 20) break;
-      ctx.color(L.color, "fill");
-      doc.circle(M + 4, ctx.y + 6, 3, "F");
-      ctx.font(9.5, "normal", C.charcoal900);
-      doc.text(lines, M + 14, ctx.y + 9, { lineHeightFactor: 1.25 });
-      ctx.y += lines.length * 12 + 6;
-    }
-    ctx.text("Details for each are on the following pages.", { size: 8, color: C.charcoal500 });
-  }
-
-  // 2. Findings
-  ctx.heading("What the data shows", "Every finding from the checks, most important first, with how far it reaches and what it is based on.");
-  if (!findings.length) ctx.text("No findings available.", { color: C.charcoal500 });
-  for (const f of findings) {
-    const L = LEVEL[f.level] || LEVEL.info;
-    const tags = [SCOPE[f.scope], BASIS[f.basis]].filter(Boolean).join(" · ");
-    ctx.font(9.5, "bold");
-    const titleLines = doc.splitTextToSize(clean(f.title), CONTENT_W - 150);
-    ctx.font(8.5, "normal");
-    const detailLines = f.detail ? doc.splitTextToSize(clean(f.detail), CONTENT_W - 150) : [];
-    const h = Math.max(34, 14 + titleLines.length * 12 + detailLines.length * 11);
-    ctx.space(h + 6);
-    ctx.color(L.bg, "fill");
-    doc.roundedRect(M, ctx.y, CONTENT_W, h, 5, 5, "F");
-    ctx.color(L.color, "fill");
-    doc.rect(M, ctx.y, 3, h, "F");
-    ctx.font(7.5, "bold", L.color);
-    doc.text(L.label.toUpperCase(), M + 12, ctx.y + 13);
-    ctx.font(7, "normal", C.charcoal500);
-    doc.text(tags, M + 12, ctx.y + 23);
-    ctx.font(9.5, "bold", C.charcoal900);
-    doc.text(titleLines, M + 140, ctx.y + 13, { lineHeightFactor: 1.25 });
-    if (detailLines.length) {
-      ctx.font(8.5, "normal", C.charcoal700);
-      doc.text(detailLines, M + 140, ctx.y + 13 + titleLines.length * 12, { lineHeightFactor: 1.25 });
-    }
-    ctx.y += h + 6;
-  }
-
-  // 3. Suggestions
-  ctx.heading("Suggestions", "What to check before buying, based on the results above.");
-  buildSuggestions(a).forEach((s, i) => {
-    ctx.font(9.5, "normal");
-    const lines = doc.splitTextToSize(clean(s), CONTENT_W - 24);
-    ctx.space(lines.length * 13 + 6);
-    ctx.color(C.forest700, "fill");
-    doc.circle(M + 7, ctx.y + 7, 7, "F");
-    ctx.font(8, "bold", "#ffffff");
-    doc.text(String(i + 1), M + 7, ctx.y + 10, { align: "center" });
-    ctx.font(9.5, "normal", C.charcoal700);
-    doc.text(lines, M + 22, ctx.y + 10, { lineHeightFactor: 1.3 });
-    ctx.y += lines.length * 12.5 + 8;
-  });
-
-  // 4. Conclusion
-  ctx.heading("Conclusion");
-  ctx.space(40);
-  const concl = buildConclusion(findings, plot);
-  ctx.font(10, "normal");
-  const cl = doc.splitTextToSize(clean(concl), CONTENT_W - 28);
-  const ch = cl.length * 13.5 + 22;
-  ctx.space(ch);
-  ctx.color(C.forest50, "fill");
-  doc.roundedRect(M, ctx.y, CONTENT_W, ch, 6, 6, "F");
-  ctx.font(10, "normal", C.charcoal900);
-  doc.text(cl, M + 14, ctx.y + 18, { lineHeightFactor: 1.35 });
-  ctx.y += ch + 10;
-
-  // 5. Sources
-  const sources = [];
-  for (const r of Object.values(a)) for (const s of r?.sources || []) if (!sources.some((x) => x.name === s.name)) sources.push(s);
-  if (sources.length) {
-    ctx.heading("Data sources");
-    for (const s of sources) ctx.text(`• ${s.name}${s.url ? ` — ${s.url}` : ""}`, { size: 7.5, color: C.charcoal500, gap: 2 });
-  }
-  const missing = ["nearby", "river"].filter((id) => !a[id]);
-  if (missing.length) ctx.text(`Not included because the check couldn't finish: ${missing.join(", ")}.`, { size: 8, color: C.amber700 });
-
-  footer(ctx, generated);
+  const doc = new jsPDF({ unit: "pt", format: "a4", compress: true });
+  doc.setProperties({ title: "BHUMI INSIGHT — land river report", creator: "BHUMI-insights" });
+  doc.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, PAGE_W, PAGE_H);
   return doc;
 }
 
 export function reportFileName(plot) {
-  const name = plotName(plot).replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `BHUMI-insights-${name || "plot"}-${new Date().toISOString().slice(0, 10)}.pdf`;
+  const place = (plot.location?.locality || plot.location?.road || plot.location?.municipality || "plot")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "");
+  const d = new Date();
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return `BHUMI-insights-${place}-${date}.pdf`;
 }
